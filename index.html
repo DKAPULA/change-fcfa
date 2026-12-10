@@ -126,14 +126,15 @@ function toast(msg) { const t = document.getElementById('toast'); t.textContent 
 
 /* Calculs */
 function perceive(o) { return o.kind === 'vente' ? rnd(o.fcfa * (o.fee_pct / 100) * o.rate) : 0; } // FCFA × frais × taux, arrondi
-function extraOf(o) { return o.kind === 'vente' ? (+o.extra_fee || 0) : 0; } // frais supplémentaires à ma charge
+function extraOf(o) { return o.kind === 'vente' ? (+o.extra_fee || 0) : 0; } // frais supplémentaires
+function sentOf(o) { return (+o.dh || 0) + extraOf(o); } // vente : total envoyé = DH envoyés + frais supplémentaires
 function totals(list) {
   const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0, extra: 0 };
   for (const o of list) {
     if (o.kind === 'achat') { t.aDh += +o.dh; t.aF += +o.fcfa; t.aN++; }
-    else { t.vDh += +o.dh; t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); }
+    else { t.vDh += sentOf(o); t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); }
   }
-  t.benefit = t.aDh - t.vDh - t.extra; // achats − ventes − frais à ma charge
+  t.benefit = t.aDh - t.vDh; // achats − total envoyé (frais supplémentaires compris)
   t.benefit = rnd(t.benefit);
   const base = Math.max(t.benefit, 0);
   t.tithe = rnd(base * S.set.tithe_pct / 100);
@@ -227,11 +228,11 @@ function viewLogin() {
 
 function opRow(o) {
   const A = o.kind === 'achat';
-  const extra = A ? 'taux ' + rateTxt(o.rate) : 'à percevoir ' + dh(perceive(o)) + (extraOf(o) ? ' · frais ' + dh(extraOf(o)) : '');
+  const extra = A ? 'taux ' + rateTxt(o.rate) : 'à percevoir ' + dh(perceive(o)) + (extraOf(o) ? ' · dont frais ' + dh(extraOf(o)) : '');
   return `<button class="op" data-act="edit" data-id="${o.id}">
     <span class="badge ${A ? 'A' : 'V'}">${A ? 'A' : 'V'}</span>
     <span class="mid"><b>${esc(o.client) || (A ? 'Achat' : 'Vente')}</b><span class="small mut">${dmy(o.date)} · ${fc(o.fcfa)}</span></span>
-    <span class="end"><b class="${A ? 'tA' : 'tV'}" style="font-size:14px">${A ? '+' : '−'}${dh(o.dh)}</b><span class="mut" style="font-size:11px">${extra}</span></span>
+    <span class="end"><b class="${A ? 'tA' : 'tV'}" style="font-size:14px">${A ? '+' : '−'}${dh(A ? o.dh : sentOf(o))}</b><span class="mut" style="font-size:11px">${extra}</span></span>
   </button>`;
 }
 
@@ -254,7 +255,7 @@ function viewHome() {
     <div style="display:flex;flex-direction:column;gap:4px">
       <span style="font-size:13px;opacity:.85">Bénéfice du mois</span>
       <span class="big">${dh(t.benefit)}</span>
-      <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} − Ventes ${dh(t.vDh)}${t.extra ? ' − Frais ' + dh(t.extra) : ''}</span>
+      <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} − Ventes ${dh(t.vDh)}</span>
     </div>
     <div class="bar"></div>
     <div class="grid2">
@@ -298,10 +299,10 @@ function viewBilan() {
   <div class="between"><button class="link" data-act="bshift" data-k="-1" aria-label="Période précédente" style="width:44px;font-size:22px">‹</button><b>${label}</b><button class="link" data-act="bshift" data-k="1" aria-label="Période suivante" style="width:44px;font-size:22px">›</button></div>
   <div class="card">
     <div class="line"><span>Achats · ${t.aN} opération${t.aN > 1 ? 's' : ''}</span><span class="tA">${dh(t.aDh)}</span></div>
-    <div class="line"><span>Ventes · ${t.vN} opération${t.vN > 1 ? 's' : ''}</span><span class="tV">${dh(t.vDh)}</span></div>
-    <div class="line"><span>Frais supplémentaires (à ta charge)</span><span>${t.extra ? '−' : ''}${dh(t.extra)}</span></div>
+    <div class="line"><span>Ventes (total envoyé) · ${t.vN} op.</span><span class="tV">${dh(t.vDh)}</span></div>
+    ${t.extra ? '<div class="line" style="font-size:13px"><span>dont frais supplémentaires</span><span>' + dh(t.extra) + '</span></div>' : ''}
     <div class="sep"></div>
-    <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice (achat − vente − frais)</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
+    <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice (achat − vente)</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
     <div class="line" style="font-size:13px"><span>Montants à percevoir (frais)</span><span>${dh(t.perc)}</span></div>
     <div class="line" style="font-size:13px"><span>FCFA envoyés (achats)</span><span>${fc(t.aF)}</span></div>
     <div class="line" style="font-size:13px"><span>FCFA reçus (ventes)</span><span>${fc(t.vF)}</span></div>
@@ -332,7 +333,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v5</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v6</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -370,8 +371,8 @@ function viewForm() {
       </div>`
     : `<div class="card" style="gap:12px">
         ${money('fcfa', 'FCFA reçus du client', 'FCFA')}
-        ${money('extra', 'Frais supplémentaires à ma charge (facultatif)', 'DH', '<span class="small" style="font-weight:500">Déduits de ton bénéfice, pas du montant du client.</span>', 'sm')}
         ${money('dh', 'DH envoyés', 'DH', '<span class="small" id="dhHint" style="font-weight:500"></span>')}
+        ${money('extra', 'Frais supplémentaires (facultatif)', 'DH', '<span class="small" style="font-weight:500">Ajoutés au total envoyé.</span>', 'sm')}
       </div>
       <div class="calc"><span class="t">Calcul automatique</span>
         <div class="line"><span>Taux de change</span><span>${rateTxt(num(F.rate))}</span></div>
@@ -380,8 +381,12 @@ function viewForm() {
         <div class="sep"></div>
         <div class="between" style="align-items:baseline"><b style="font-size:14px">Montant à percevoir</b><b id="cPerc" style="font-size:22px;color:var(--blue)">—</b></div>
         <span class="small mut" id="cFormula"></span>
-        <div class="sep"></div>
-        <div class="line"><span>Frais supplémentaires (à ta charge)</span><span id="cExtra" class="tV">0 DH</span></div>
+      </div>
+      <div class="calc" style="background:#fff;border-color:var(--line)"><span class="t" style="color:var(--mut)">Total envoyé</span>
+        <div class="line"><span>DH envoyés</span><span id="cSent">—</span></div>
+        <div class="line"><span>Frais supplémentaires</span><span id="cExtra">0 DH</span></div>
+        <div class="sep" style="background:var(--soft)"></div>
+        <div class="between" style="align-items:baseline"><b style="font-size:14px">Total envoyé</b><b id="cTotal" style="font-size:22px" class="tV">—</b></div>
       </div>`;
   return `<form class="col" data-form="op" autocomplete="off">
     <div class="between"><button type="button" class="link" data-act="close">‹ Retour</button><h2 style="font-size:17px">${F.id ? 'Modifier' : 'Nouvelle opération'}</h2><span style="width:60px"></span></div>
@@ -411,7 +416,10 @@ function refreshCalc() {
     if (g) { g.textContent = isNaN(gap) ? '—' : (gap >= 0 ? '+' : '−') + dh(Math.abs(gap)); g.className = gap < 0 ? 'tV' : 'tA'; }
   } else {
     setText('cEq', c.ok ? fmt(num(F.fcfa), 0) + ' × ' + rateTxt(num(F.rate)) + ' = ' + dh(c.equiv) : '—');
-    setText('cExtra', c.extra ? '−' + dh(c.extra) : '0 DH');
+    const sent = num(F.dh);
+    setText('cSent', sent >= 0 ? dh(sent) : '—');
+    setText('cExtra', dh(c.extra));
+    setText('cTotal', sent >= 0 ? dh(sent + c.extra) : '—');
     setText('cPerc', c.ok ? dh(c.perc) : '—');
     setText('cFormula', (c.ok ? fmt(num(F.fcfa), 0) + ' FCFA' : 'FCFA') + ' × ' + fmt(F.fee_pct, 3) + ' % × ' + rateTxt(num(F.rate)));
     setText('dhHint', c.ok ? 'Suggéré : ' + dh(c.auto) + ' (équivalent − frais)' + (F.dhTouched ? ' · montant saisi à la main' : '') : '');
@@ -440,8 +448,8 @@ async function saveForm() {
 /* ---------- export ---------- */
 function exportCSV() {
   if (!S.ops.length) return toast('Aucune opération à exporter.');
-  const head = ['Type', 'Client', 'Date', 'FCFA', 'DH', 'Taux', 'Frais %', 'Frais supplémentaires (DH)', 'Montant à percevoir (DH)'];
-  const lines = [head].concat(S.ops.slice().reverse().map(o => [o.kind === 'achat' ? 'Achat' : 'Vente', o.client, o.date, o.fcfa, o.dh, o.rate, o.fee_pct, o.extra_fee || 0, r2(perceive(o))]));
+  const head = ['Type', 'Client', 'Date', 'FCFA', 'DH', 'Taux', 'Frais %', 'Frais supplémentaires (DH)', 'Total envoyé (DH)', 'Montant à percevoir (DH)'];
+  const lines = [head].concat(S.ops.slice().reverse().map(o => [o.kind === 'achat' ? 'Achat' : 'Vente', o.client, o.date, o.fcfa, o.dh, o.rate, o.fee_pct, o.extra_fee || 0, o.kind === 'vente' ? sentOf(o) : '', r2(perceive(o))]));
   const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v ?? '').replace('.', ','); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
