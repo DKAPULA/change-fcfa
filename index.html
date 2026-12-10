@@ -68,6 +68,11 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:60
 .ghost{height:48px;border-radius:14px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px;width:100%}
 .danger{color:#B3261E}
 .link{border:0;background:none;color:var(--blue);font-weight:600;font-size:15px;min-height:44px;padding:0}
+.search{display:flex;align-items:center;gap:8px;height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 12px;color:var(--mut)}
+.search:focus-within{border:2px solid var(--blue)}
+.search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;color:var(--ink);-webkit-appearance:none}
+.search button{border:0;background:var(--soft);color:var(--mut);width:28px;height:28px;border-radius:14px;font-size:18px;line-height:1}
 .empty{text-align:center;padding:28px 10px;color:var(--mut);font-size:14px}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #E2E6F2;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav .in{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);height:62px}
@@ -100,7 +105,7 @@ const $app = document.getElementById('app'), $nav = document.getElementById('nav
 const S = {
   user: null, ops: [], set: { ...DEFAULTS }, loaded: false, dbError: null,
   tab: 'home', month: ym(new Date()), opsFilter: 'all',
-  bilanMode: 'month', bilanAnchor: today(), form: null, busy: false
+  bilanMode: 'month', bilanAnchor: today(), form: null, busy: false, q: '', qFrom: '', qTo: ''
 };
 
 /* ---------- utilitaires ---------- */
@@ -256,6 +261,7 @@ function viewHome() {
       <span style="font-size:13px;opacity:.85">Bénéfice du mois</span>
       <span class="big">${dh(t.benefit)}</span>
       <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} − Ventes ${dh(t.vDh)}</span>
+      <span style="font-size:12px;opacity:.85">Achats ${fc(t.aF)} · Ventes ${fc(t.vF)}</span>
     </div>
     <div class="bar"></div>
     <div class="grid2">
@@ -267,20 +273,58 @@ function viewHome() {
     <button class="bigbtn tA" data-act="new" data-kind="achat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Achat</button>
     <button class="bigbtn tV" data-act="new" data-kind="vente"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>Vente</button>
   </div>
-  <div class="between"><h2>Dernières opérations</h2><button class="link" style="font-size:13px" data-tab="ops">Tout voir ›</button></div>
+  <div class="between"><h2>Dernières opérations</h2><div class="row" style="gap:16px"><button class="link" style="font-size:13px" data-act="goSearch">Rechercher</button><button class="link" style="font-size:13px" data-tab="ops">Tout voir ›</button></div></div>
   <div class="col" style="gap:8px">${list.length ? list.slice(0, 6).map(opRow).join('') : '<div class="empty">Aucune opération ce mois-ci.<br>Touche Achat ou Vente pour commencer.</div>'}</div>`;
 }
 
-function viewOps() {
-  const [a, b] = monthRange(S.month);
-  let list = S.ops.filter(o => inRange(o, a, b));
+function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function searching() { return !!(S.q.trim() || S.qFrom || S.qTo); }
+function dateQuery(q) { // « 10/12/2026 », « 10-12-26 », « 10.12 » → partie de date aaaa-mm-jj
+  const m = q.trim().match(/^(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?$/);
+  if (!m) return null;
+  const d = m[1].padStart(2, '0'), mo = m[2].padStart(2, '0');
+  let y = m[3] || ''; if (y.length === 2) y = '20' + y;
+  return { d, mo, y };
+}
+function matches(o, q) {
+  if (!q.trim()) return true;
+  const dq = dateQuery(q);
+  if (dq) { const [y, mo, d] = o.date.split('-'); return d === dq.d && mo === dq.mo && (!dq.y || y === dq.y); }
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  const digits = q.replace(/[\s\u00a0\u202f.,]/g, '');
+  if (/^\d+$/.test(digits) && !/[a-z]/i.test(q)) {
+    const nums = [o.fcfa, o.dh, sentOf(o), perceive(o), extraOf(o)].map(n => String(rnd(n)));
+    return nums.some(n => n.includes(digits)) || o.date.replace(/-/g, '').includes(digits);
+  }
+  const hay = norm([o.client, o.kind === 'achat' ? 'achat' : 'vente', o.date, dmy(o.date), fmt(o.fcfa, 0), fmt(rnd(o.dh), 0)].join(' '));
+  return words.every(w => hay.includes(w) || hay.replace(/[\s\u202f\u00a0]/g, '').includes(w));
+}
+function opsList() {
+  let list;
+  if (searching()) {
+    const a = S.qFrom || '0000-00-00', b = S.qTo || '9999-12-31';
+    list = S.ops.filter(o => inRange(o, a, b) && matches(o, S.q));
+  } else { const [a, b] = monthRange(S.month); list = S.ops.filter(o => inRange(o, a, b)); }
   if (S.opsFilter !== 'all') list = list.filter(o => o.kind === S.opsFilter);
+  let head = '';
+  if (searching()) {
+    const t = totals(list);
+    head = `<div class="between small mut"><span>${list.length} résultat${list.length > 1 ? 's' : ''}${S.qFrom || S.qTo ? '' : ' sur tous les mois'}</span>${list.length ? `<span>Achats ${dh(t.aDh)} · Ventes ${dh(t.vDh)}</span>` : ''}</div>`;
+  }
+  return head + (list.length ? list.map(opRow).join('') : `<div class="empty">${searching() ? 'Aucune opération ne correspond.' : 'Aucune opération.'}</div>`);
+}
+function viewOps() {
   const seg = [['all', 'Toutes'], ['achat', 'Achats'], ['vente', 'Ventes']]
     .map(([k, l]) => `<button class="${S.opsFilter === k ? 'on' : ''}" data-act="filter" data-k="${k}">${l}</button>`).join('');
   return `
-  <div class="between"><h1>Opérations</h1>${monthPill()}</div>
+  <div class="between"><h1>Opérations</h1>${searching() ? '<button class="link" data-act="clearAll" style="font-size:14px">Effacer la recherche</button>' : monthPill()}</div>
+  <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="q" value="${esc(S.q)}" placeholder="Nom, montant ou date (jj/mm)…" aria-label="Rechercher une opération" autocomplete="off" enterkeyhint="search">${S.q ? '<button type="button" data-act="clearQ" aria-label="Effacer le texte">×</button>' : ''}</div>
+  <div class="grid2">
+    <label class="f">Du<input class="inp" type="date" id="qFrom" value="${esc(S.qFrom)}"></label>
+    <label class="f">Au<input class="inp" type="date" id="qTo" value="${esc(S.qTo)}"></label>
+  </div>
   <div class="seg" style="grid-template-columns:repeat(3,1fr)">${seg}</div>
-  <div class="col" style="gap:8px">${list.length ? list.map(opRow).join('') : '<div class="empty">Aucune opération.</div>'}</div>
+  <div class="col" style="gap:8px" id="opsList">${opsList()}</div>
   <div class="grid2">
     <button class="bigbtn tA" data-act="new" data-kind="achat">+ Achat</button>
     <button class="bigbtn tV" data-act="new" data-kind="vente">+ Vente</button>
@@ -333,7 +377,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v6</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v9</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -464,6 +508,9 @@ document.addEventListener('click', async e => {
   switch (t.dataset.act) {
     case 'month': S.month = shiftMonth(S.month, +k); render(); break;
     case 'filter': S.opsFilter = k; render(); break;
+    case 'goSearch': S.tab = 'ops'; render(); window.scrollTo(0, 0); { const i = document.getElementById('q'); if (i) i.focus(); } break;
+    case 'clearQ': S.q = ''; render(); { const i = document.getElementById('q'); if (i) i.focus(); } break;
+    case 'clearAll': S.q = ''; S.qFrom = ''; S.qTo = ''; render(); break;
     case 'bmode': S.bilanMode = k; render(); break;
     case 'bshift': shiftBilan(+k); render(); break;
     case 'new': S.form = newForm(t.dataset.kind); render(); window.scrollTo(0, 0); break;
@@ -485,6 +532,17 @@ document.addEventListener('click', async e => {
   }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'qFrom' || e.target.id === 'qTo') {
+    S[e.target.id] = e.target.value;
+    if (S.qFrom && S.qTo && S.qFrom > S.qTo) { const x = S.qFrom; S.qFrom = S.qTo; S.qTo = x; }
+    render(); return;
+  }
+  if (e.target.id === 'q') {
+    const had = searching(); S.q = e.target.value;
+    if (had !== searching()) { const pos = e.target.selectionStart; render(); const i = document.getElementById('q'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
+    else document.getElementById('opsList').innerHTML = opsList();
+    return;
+  }
   const el = e.target; if (!S.form || !el.dataset.f) return;
   const f = el.dataset.f; S.form[f] = el.value;
   if (f === 'dh') S.form.dhTouched = el.value.trim() !== '';
