@@ -60,7 +60,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:60
 .calc .t{font-size:12px;font-weight:700;color:#7A5A10;letter-spacing:.4px;text-transform:uppercase}
 .calc.g{background:#EEF6F0;border-color:#BFE0C9}.calc.g .t{color:var(--green)}
 .line{display:flex;justify-content:space-between;gap:10px;font-size:14px}
-.line span:first-child{color:var(--mut)}.line span:last-child{font-weight:600;text-align:right}
+.line span:first-child{color:var(--mut)}.line span:last-child{font-weight:600;text-align:right;white-space:nowrap}
 .sep{height:1px;background:var(--soft)}
 .calc .sep{background:#EFD9A3}.calc.g .sep{background:#BFE0C9}
 .primary{height:54px;border-radius:16px;border:0;background:var(--blue);color:#fff;font-weight:700;font-size:16px;width:100%}
@@ -125,13 +125,14 @@ function toast(msg) { const t = document.getElementById('toast'); t.textContent 
 
 /* Calculs */
 function perceive(o) { return o.kind === 'vente' ? o.fcfa * (o.fee_pct / 100) * o.rate : 0; } // FCFA × frais × taux
+function extraOf(o) { return o.kind === 'vente' ? (+o.extra_fee || 0) : 0; } // frais supplémentaires à ma charge
 function totals(list) {
-  const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0 };
+  const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0, extra: 0 };
   for (const o of list) {
     if (o.kind === 'achat') { t.aDh += +o.dh; t.aF += +o.fcfa; t.aN++; }
-    else { t.vDh += +o.dh; t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); }
+    else { t.vDh += +o.dh; t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); }
   }
-  t.benefit = t.aDh - t.vDh;
+  t.benefit = t.aDh - t.vDh - t.extra; // achats − ventes − frais à ma charge
   const base = Math.max(t.benefit, 0);
   t.tithe = base * S.set.tithe_pct / 100;
   t.saving = base * S.set.saving_pct / 100;
@@ -160,6 +161,7 @@ function shiftBilan(k) {
 }
 
 /* ---------- données ---------- */
+function isMissingCol(err) { return err && /extra_fee/.test(err.message || ''); }
 function isMissingTable(err) { return err && (err.code === '42P01' || err.code === 'PGRST205' || /change_(ops|settings)/.test(err.message || '')); }
 async function loadAll() {
   S.dbError = null;
@@ -169,7 +171,7 @@ async function loadAll() {
   ]);
   const err = o.error || s.error;
   if (err) { S.dbError = isMissingTable(err) ? 'missing' : (err.message || 'Erreur inconnue'); S.loaded = true; return; }
-  S.ops = (o.data || []).map(x => ({ ...x, fcfa: +x.fcfa, dh: +x.dh, rate: +x.rate, fee_pct: +x.fee_pct }));
+  S.ops = (o.data || []).map(x => ({ ...x, fcfa: +x.fcfa, dh: +x.dh, rate: +x.rate, fee_pct: +x.fee_pct, extra_fee: +x.extra_fee || 0 }));
   if (s.data) S.set = { rate: +s.data.rate, fee_pct: +s.data.fee_pct, tithe_pct: +s.data.tithe_pct, saving_pct: +s.data.saving_pct };
   else S.set = { ...DEFAULTS };
   S.loaded = true;
@@ -189,19 +191,41 @@ function render() {
   $app.innerHTML = '<div class="col">' + warn + v + '</div>';
 }
 
+function authBusy(form, label) {
+  const b = form.querySelector('button[type=submit]'), old = b.textContent; b.disabled = true; b.textContent = label;
+  return () => { b.disabled = false; b.textContent = old; };
+}
+function authMsg(form, html) {
+  let w = form.querySelector('.warn');
+  if (!w) { w = document.createElement('div'); w.className = 'warn'; form.querySelector('button[type=submit]').before(w); }
+  w.innerHTML = html; w.scrollIntoView({ block: 'nearest' });
+}
 function viewLogin() {
+  if (S.signup) return `<form class="login" data-form="signup">
+    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div><h1>Créer un compte</h1><p class="mut" style="margin:6px 0 0">Quelques secondes pour commencer à suivre ton change.</p></div>
+    <label class="f">Prénom<input class="inp" name="first_name" autocomplete="given-name" required></label>
+    <label class="f">Email<input class="inp" type="email" name="email" autocomplete="username" required></label>
+    <label class="f">Mot de passe (6 caractères minimum)<input class="inp" type="password" name="password" autocomplete="new-password" minlength="6" required></label>
+    <label class="f">Confirme le mot de passe<input class="inp" type="password" name="password2" autocomplete="new-password" minlength="6" required></label>
+    ${S.authMsg ? '<div class="warn">' + S.authMsg + '</div>' : ''}
+    <button class="primary" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Création…' : 'Créer mon compte'}</button>
+    <button class="link" type="button" data-act="toLogin" style="align-self:center">J’ai déjà un compte · Se connecter</button>
+  </form>`;
   return `<form class="login" data-form="login">
     <div class="logo">CFA<i>⇄</i>DH</div>
     <div><h1>Bienvenue</h1><p class="mut" style="margin:6px 0 0">Connecte-toi pour suivre ton change FCFA ↔ DH.</p></div>
     <label class="f">Email<input class="inp" type="email" name="email" autocomplete="username" required></label>
     <label class="f">Mot de passe<input class="inp" type="password" name="password" autocomplete="current-password" required></label>
+    ${S.authMsg ? '<div class="warn">' + S.authMsg + '</div>' : ''}
     <button class="primary" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Connexion…' : 'Se connecter'}</button>
+    <button class="link" type="button" data-act="toSignup" style="align-self:center">Pas encore de compte ? Créer un compte</button>
   </form>`;
 }
 
 function opRow(o) {
   const A = o.kind === 'achat';
-  const extra = A ? 'taux ' + rateTxt(o.rate) : 'à percevoir ' + dh(perceive(o));
+  const extra = A ? 'taux ' + rateTxt(o.rate) : 'à percevoir ' + dh(perceive(o)) + (extraOf(o) ? ' · frais ' + dh(extraOf(o)) : '');
   return `<button class="op" data-act="edit" data-id="${o.id}">
     <span class="badge ${A ? 'A' : 'V'}">${A ? 'A' : 'V'}</span>
     <span class="mid"><b>${esc(o.client) || (A ? 'Achat' : 'Vente')}</b><span class="small mut">${dmy(o.date)} · ${fc(o.fcfa)}</span></span>
@@ -228,7 +252,7 @@ function viewHome() {
     <div style="display:flex;flex-direction:column;gap:4px">
       <span style="font-size:13px;opacity:.85">Bénéfice du mois</span>
       <span class="big">${dh(t.benefit)}</span>
-      <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} − Ventes ${dh(t.vDh)}</span>
+      <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} − Ventes ${dh(t.vDh)}${t.extra ? ' − Frais ' + dh(t.extra) : ''}</span>
     </div>
     <div class="bar"></div>
     <div class="grid2">
@@ -273,8 +297,9 @@ function viewBilan() {
   <div class="card">
     <div class="line"><span>Achats · ${t.aN} opération${t.aN > 1 ? 's' : ''}</span><span class="tA">${dh(t.aDh)}</span></div>
     <div class="line"><span>Ventes · ${t.vN} opération${t.vN > 1 ? 's' : ''}</span><span class="tV">${dh(t.vDh)}</span></div>
+    <div class="line"><span>Frais supplémentaires (à ta charge)</span><span>${t.extra ? '−' : ''}${dh(t.extra)}</span></div>
     <div class="sep"></div>
-    <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice (achat − vente)</b><b style="font-size:24px;color:var(--blue)">${dh(t.benefit)}</b></div>
+    <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice (achat − vente − frais)</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
     <div class="line" style="font-size:13px"><span>Montants à percevoir (frais)</span><span>${dh(t.perc)}</span></div>
     <div class="line" style="font-size:13px"><span>FCFA envoyés (achats)</span><span>${fc(t.aF)}</span></div>
     <div class="line" style="font-size:13px"><span>FCFA reçus (ventes)</span><span>${fc(t.vF)}</span></div>
@@ -305,21 +330,22 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v1</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v4</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
 function lastAchatRate() { const o = S.ops.find(x => x.kind === 'achat'); return o ? o.rate : S.set.rate; }
 function newForm(kind, src) {
-  if (src) return { id: src.id, kind: src.kind, client: src.client, date: src.date, fcfa: fmt(src.fcfa, 2), dh: fmt(src.dh, 2), rate: String(src.rate).replace('.', ','), fee_pct: src.fee_pct, dhTouched: true };
-  return { id: null, kind, client: '', date: today(), fcfa: '', dh: '', rate: String(kind === 'achat' ? lastAchatRate() : S.set.rate).replace('.', ','), fee_pct: S.set.fee_pct, dhTouched: false };
+  if (src) return { id: src.id, kind: src.kind, client: src.client, date: src.date, fcfa: fmt(src.fcfa, 2), dh: fmt(src.dh, 2), rate: String(src.rate).replace('.', ','), fee_pct: src.fee_pct, extra: src.extra_fee ? fmt(src.extra_fee, 2) : '', dhTouched: true };
+  return { id: null, kind, client: '', date: today(), fcfa: '', dh: '', rate: String(kind === 'achat' ? lastAchatRate() : S.set.rate).replace('.', ','), fee_pct: S.set.fee_pct, extra: '', dhTouched: false };
 }
 function formCalc(F) {
   const f = num(F.fcfa), r = num(F.rate);
   const ok = f > 0 && r > 0;
   if (F.kind === 'achat') return { ok, auto: ok ? r2(f * r) : NaN, ref: ok ? f * S.set.rate : NaN };
+  const extra = num(F.extra) > 0 ? num(F.extra) : 0;
   const perc = ok ? f * (F.fee_pct / 100) * r : NaN;
-  return { ok, equiv: ok ? f * r : NaN, perc, auto: ok ? r2(f * r - perc) : NaN };
+  return { ok, equiv: ok ? f * r : NaN, extra, perc, auto: ok ? r2(f * r - perc) : NaN };
 }
 function viewForm() {
   const F = S.form, A = F.kind === 'achat';
@@ -341,6 +367,7 @@ function viewForm() {
       </div>`
     : `<div class="card" style="gap:12px">
         ${money('fcfa', 'FCFA reçus du client', 'FCFA')}
+        ${money('extra', 'Frais supplémentaires à ma charge (facultatif)', 'DH', '<span class="small" style="font-weight:500">Déduits de ton bénéfice, pas du montant du client.</span>', 'sm')}
         ${money('dh', 'DH envoyés', 'DH', '<span class="small" id="dhHint" style="font-weight:500"></span>')}
       </div>
       <div class="calc"><span class="t">Calcul automatique</span>
@@ -349,7 +376,9 @@ function viewForm() {
         <div class="line"><span>Frais</span><span>${fmt(F.fee_pct, 3)} %</span></div>
         <div class="sep"></div>
         <div class="between" style="align-items:baseline"><b style="font-size:14px">Montant à percevoir</b><b id="cPerc" style="font-size:22px;color:var(--blue)">—</b></div>
-        <span class="small mut" id="cFormula">FCFA × ${fmt(F.fee_pct, 3)} % × ${rateTxt(num(F.rate))}</span>
+        <span class="small mut" id="cFormula"></span>
+        <div class="sep"></div>
+        <div class="line"><span>Frais supplémentaires (à ta charge)</span><span id="cExtra" class="tV">0 DH</span></div>
       </div>`;
   return `<form class="col" data-form="op" autocomplete="off">
     <div class="between"><button type="button" class="link" data-act="close">‹ Retour</button><h2 style="font-size:17px">${F.id ? 'Modifier' : 'Nouvelle opération'}</h2><span style="width:60px"></span></div>
@@ -379,6 +408,7 @@ function refreshCalc() {
     if (g) { g.textContent = isNaN(gap) ? '—' : (gap >= 0 ? '+' : '−') + dh(Math.abs(gap)); g.className = gap < 0 ? 'tV' : 'tA'; }
   } else {
     setText('cEq', c.ok ? fmt(num(F.fcfa), 0) + ' × ' + rateTxt(num(F.rate)) + ' = ' + dh(c.equiv) : '—');
+    setText('cExtra', c.extra ? '−' + dh(c.extra) : '0 DH');
     setText('cPerc', c.ok ? dh(c.perc) : '—');
     setText('cFormula', (c.ok ? fmt(num(F.fcfa), 0) + ' FCFA' : 'FCFA') + ' × ' + fmt(F.fee_pct, 3) + ' % × ' + rateTxt(num(F.rate)));
     setText('dhHint', c.ok ? 'Suggéré : ' + dh(c.auto) + ' (équivalent − frais)' + (F.dhTouched ? ' · montant saisi à la main' : '') : '');
@@ -390,13 +420,15 @@ async function saveForm() {
   if (!(r > 0)) return toast('Indique un taux de change valide.');
   if (!(d >= 0)) return toast('Indique le montant en DH.');
   if (!F.date) return toast('Indique la date.');
-  const row = { kind: F.kind, client: (F.client || '').trim(), date: F.date, fcfa: r2(f), dh: r2(d), rate: r, fee_pct: F.kind === 'vente' ? +F.fee_pct : 0 };
+  const ex = String(F.extra || '').trim() === '' ? 0 : num(F.extra);
+  if (!(ex >= 0)) return toast('Frais supplémentaires invalides.');
+  const row = { kind: F.kind, client: (F.client || '').trim(), date: F.date, fcfa: r2(f), dh: r2(d), rate: r, fee_pct: F.kind === 'vente' ? +F.fee_pct : 0, extra_fee: F.kind === 'vente' ? r2(ex) : 0 };
   S.busy = true; render();
   const q = F.id ? sb.from('change_ops').update(row).eq('id', F.id).select().single() : sb.from('change_ops').insert(row).select().single();
   const { data, error } = await q;
   S.busy = false;
-  if (error) { render(); return toast(isMissingTable(error) ? 'Base pas prête : lance change-supabase.sql dans Supabase.' : 'Erreur : ' + error.message); }
-  const saved = { ...data, fcfa: +data.fcfa, dh: +data.dh, rate: +data.rate, fee_pct: +data.fee_pct };
+  if (error) { render(); return toast(isMissingCol(error) ? 'Base pas à jour : lance migration-v3.sql dans Supabase.' : isMissingTable(error) ? 'Base pas prête : lance change-supabase.sql dans Supabase.' : 'Erreur : ' + error.message); }
+  const saved = { ...data, fcfa: +data.fcfa, dh: +data.dh, rate: +data.rate, fee_pct: +data.fee_pct, extra_fee: +data.extra_fee || 0 };
   S.ops = S.ops.filter(o => o.id !== saved.id).concat(saved).sort((a, b) => b.date.localeCompare(a.date) || String(b.created_at).localeCompare(String(a.created_at)));
   S.month = saved.date.slice(0, 7);
   S.form = null; render(); toast(F.id ? 'Opération modifiée' : (saved.kind === 'achat' ? 'Achat enregistré' : 'Vente enregistrée'));
@@ -405,8 +437,8 @@ async function saveForm() {
 /* ---------- export ---------- */
 function exportCSV() {
   if (!S.ops.length) return toast('Aucune opération à exporter.');
-  const head = ['Type', 'Client', 'Date', 'FCFA', 'DH', 'Taux', 'Frais %', 'Montant à percevoir (DH)'];
-  const lines = [head].concat(S.ops.slice().reverse().map(o => [o.kind === 'achat' ? 'Achat' : 'Vente', o.client, o.date, o.fcfa, o.dh, o.rate, o.fee_pct, r2(perceive(o))]));
+  const head = ['Type', 'Client', 'Date', 'FCFA', 'DH', 'Taux', 'Frais %', 'Frais supplémentaires (DH)', 'Montant à percevoir (DH)'];
+  const lines = [head].concat(S.ops.slice().reverse().map(o => [o.kind === 'achat' ? 'Achat' : 'Vente', o.client, o.date, o.fcfa, o.dh, o.rate, o.fee_pct, o.extra_fee || 0, r2(perceive(o))]));
   const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v ?? '').replace('.', ','); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -427,6 +459,8 @@ document.addEventListener('click', async e => {
     case 'edit': { const o = S.ops.find(x => x.id === t.dataset.id); if (o) { S.form = newForm(o.kind, o); render(); window.scrollTo(0, 0); } break; }
     case 'kind': if (S.form.kind !== k) { const keep = { client: S.form.client, date: S.form.date, fcfa: S.form.fcfa }; S.form = { ...newForm(k), ...keep }; render(); } break;
     case 'close': S.form = null; render(); break;
+    case 'toSignup': S.signup = true; S.authMsg = ''; render(); break;
+    case 'toLogin': S.signup = false; S.authMsg = ''; render(); break;
     case 'csv': exportCSV(); break;
     case 'delete': {
       if (!confirm('Supprimer cette opération ?')) return;
@@ -443,18 +477,35 @@ document.addEventListener('input', e => {
   const el = e.target; if (!S.form || !el.dataset.f) return;
   const f = el.dataset.f; S.form[f] = el.value;
   if (f === 'dh') S.form.dhTouched = el.value.trim() !== '';
-  if (f === 'fcfa' || f === 'rate' || f === 'dh') refreshCalc();
+  if (f === 'fcfa' || f === 'rate' || f === 'dh' || f === 'extra') refreshCalc();
 });
 document.addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target, kind = form.dataset.form;
   if (kind === 'op') return saveForm();
   if (kind === 'login') {
-    const fd = new FormData(form); S.busy = true; render();
+    const fd = new FormData(form); const done = authBusy(form, 'Connexion…');
     const { data, error } = await sb.auth.signInWithPassword({ email: fd.get('email'), password: fd.get('password') });
-    S.busy = false;
-    if (error) { render(); return toast('Connexion impossible : ' + error.message); }
+    done();
+    if (error) return authMsg(form, /invalid login/i.test(error.message) ? 'Email ou mot de passe incorrect.' : 'Connexion impossible : ' + esc(error.message));
     S.user = data.user; await loadAll(); render(); return;
+  }
+  if (kind === 'signup') {
+    const fd = new FormData(form);
+    const first = String(fd.get('first_name') || '').trim(), email = String(fd.get('email') || '').trim(), pw = String(fd.get('password') || '');
+    if (pw !== fd.get('password2')) return authMsg(form, 'Les deux mots de passe ne sont pas identiques.');
+    const done = authBusy(form, 'Création…');
+    const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: first } } });
+    done();
+    if (error) {
+      const m = error.message || '';
+      return authMsg(form, /signups? not allowed|disabled/i.test(m) ? 'Les inscriptions sont fermées. Elles doivent être ouvertes dans Supabase (Authentication › Sign In / Providers › Allow new users to sign up).'
+        : /already registered|already exists/i.test(m) ? 'Un compte existe déjà avec cet email. Connecte-toi.'
+        : /password/i.test(m) ? 'Mot de passe refusé : ' + esc(m)
+        : 'Création impossible : ' + esc(m));
+    }
+    if (data.session) { S.user = data.user; S.signup = false; await loadAll(); render(); toast('Compte créé, bienvenue !'); return; }
+    S.signup = false; S.authMsg = 'Compte créé. Ouvre l’email de confirmation reçu, puis reviens te connecter.'; render(); return;
   }
   if (kind === 'settings') {
     const fd = new FormData(form), v = {};
