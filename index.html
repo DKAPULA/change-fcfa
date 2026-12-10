@@ -111,7 +111,8 @@ function parseISO(s) { const [y, m, d] = s.split('-').map(Number); return new Da
 function num(v) { if (v == null) return NaN; const s = String(v).replace(/[\s  ]/g, '').replace(',', '.'); return s === '' ? NaN : Number(s); }
 function r2(n) { return Math.round(n * 100) / 100; }
 function fmt(n, max = 2) { return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: max }).format(n || 0); }
-function dh(n) { return fmt(n, 2) + ' DH'; }
+function rnd(n) { return Math.round(n || 0) || 0; } // arrondi à l'unité : 1,4 → 1 ; 1,5 et 1,6 → 2
+function dh(n) { return fmt(rnd(n), 0) + ' DH'; }
 function fc(n) { return fmt(n, 0) + ' FCFA'; }
 function rateTxt(n) { return fmt(n, 6); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -124,7 +125,7 @@ let toastT;
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
 
 /* Calculs */
-function perceive(o) { return o.kind === 'vente' ? o.fcfa * (o.fee_pct / 100) * o.rate : 0; } // FCFA × frais × taux
+function perceive(o) { return o.kind === 'vente' ? rnd(o.fcfa * (o.fee_pct / 100) * o.rate) : 0; } // FCFA × frais × taux, arrondi
 function extraOf(o) { return o.kind === 'vente' ? (+o.extra_fee || 0) : 0; } // frais supplémentaires à ma charge
 function totals(list) {
   const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0, extra: 0 };
@@ -133,9 +134,10 @@ function totals(list) {
     else { t.vDh += +o.dh; t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); }
   }
   t.benefit = t.aDh - t.vDh - t.extra; // achats − ventes − frais à ma charge
+  t.benefit = rnd(t.benefit);
   const base = Math.max(t.benefit, 0);
-  t.tithe = base * S.set.tithe_pct / 100;
-  t.saving = base * S.set.saving_pct / 100;
+  t.tithe = rnd(base * S.set.tithe_pct / 100);
+  t.saving = rnd(base * S.set.saving_pct / 100);
   t.rest = t.benefit - t.tithe - t.saving;
   return t;
 }
@@ -330,7 +332,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v4</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v5</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -342,10 +344,11 @@ function newForm(kind, src) {
 function formCalc(F) {
   const f = num(F.fcfa), r = num(F.rate);
   const ok = f > 0 && r > 0;
-  if (F.kind === 'achat') return { ok, auto: ok ? r2(f * r) : NaN, ref: ok ? f * S.set.rate : NaN };
+  if (F.kind === 'achat') return { ok, auto: ok ? rnd(f * r) : NaN, ref: ok ? rnd(f * S.set.rate) : NaN };
   const extra = num(F.extra) > 0 ? num(F.extra) : 0;
-  const perc = ok ? f * (F.fee_pct / 100) * r : NaN;
-  return { ok, equiv: ok ? f * r : NaN, extra, perc, auto: ok ? r2(f * r - perc) : NaN };
+  const perc = ok ? rnd(f * (F.fee_pct / 100) * r) : NaN;
+  const equiv = ok ? rnd(f * r) : NaN;
+  return { ok, equiv, extra, perc, auto: ok ? equiv - perc : NaN };
 }
 function viewForm() {
   const F = S.form, A = F.kind === 'achat';
@@ -398,12 +401,12 @@ function refreshCalc() {
   const F = S.form; if (!F) return;
   const c = formCalc(F);
   const dhIn = $app.querySelector('[data-f="dh"]');
-  if (!F.dhTouched && dhIn) { F.dh = c.ok ? fmt(c.auto, 2) : ''; if (document.activeElement !== dhIn) dhIn.value = F.dh; }
+  if (!F.dhTouched && dhIn) { F.dh = c.ok ? fmt(c.auto, 0) : ''; if (document.activeElement !== dhIn) dhIn.value = F.dh; }
   if (F.kind === 'achat') {
     setText('dhHint', c.ok ? 'Calculé : ' + fmt(num(F.fcfa), 0) + ' × ' + rateTxt(num(F.rate)) + ' = ' + dh(c.auto) + (F.dhTouched ? ' (tu as saisi un autre montant)' : ' (modifiable)') : 'Saisis les FCFA et le taux.');
     const got = num(F.dh);
     setText('cRef', c.ok ? dh(c.ref) : '—');
-    const gap = c.ok && got >= 0 ? got - c.ref : NaN;
+    const gap = c.ok && got >= 0 ? rnd(got - c.ref) : NaN;
     const g = document.getElementById('cGap');
     if (g) { g.textContent = isNaN(gap) ? '—' : (gap >= 0 ? '+' : '−') + dh(Math.abs(gap)); g.className = gap < 0 ? 'tV' : 'tA'; }
   } else {
