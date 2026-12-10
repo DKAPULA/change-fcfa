@@ -73,6 +73,20 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:60
 .search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
 .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;color:var(--ink);-webkit-appearance:none}
 .search button{border:0;background:var(--soft);color:var(--mut);width:28px;height:28px;border-radius:14px;font-size:18px;line-height:1}
+table.recap{width:100%;border-collapse:collapse;font-size:13px}
+.recap th{background:#EEF1F8;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.4px;font-weight:700;text-align:left;padding:8px 6px}
+.recap th:first-child,.recap td:first-child{padding-left:12px}.recap th:last-child,.recap td:last-child{padding-right:12px}
+.recap td{padding:9px 6px;border-top:1px solid #E8EBF3;vertical-align:top}
+.recap tbody tr:nth-child(even){background:#F7F8FC}
+.recap tbody tr{cursor:pointer}
+.recap .num{text-align:right;white-space:nowrap;font-weight:600}
+.recap .nil{color:#8A93AD;font-weight:400}
+.recap .d{color:var(--mut);white-space:nowrap}
+.recap .n{font-weight:600;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recap .sub{font-size:10px;font-weight:500;color:var(--mut);margin-top:2px}
+.recap .sub.tA{color:var(--green)}.recap .sub.tV{color:var(--orange)}
+.recap tfoot td{background:var(--blue);color:#fff;font-weight:700;border:0;padding-top:11px;padding-bottom:11px}
+.recap tfoot .sub{color:#fff;opacity:.85}
 .empty{text-align:center;padding:28px 10px;color:var(--mut);font-size:14px}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #E2E6F2;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav .in{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);height:62px}
@@ -133,13 +147,40 @@ function toast(msg) { const t = document.getElementById('toast'); t.textContent 
 function perceive(o) { return o.kind === 'vente' ? rnd(o.fcfa * (o.fee_pct / 100) * o.rate) : 0; } // FCFA × frais × taux, arrondi
 function extraOf(o) { return o.kind === 'vente' ? (+o.extra_fee || 0) : 0; } // frais supplémentaires
 function sentOf(o) { return (+o.dh || 0) + extraOf(o); } // vente : total envoyé = DH envoyés + frais supplémentaires
+/* Bénéfice réel : chaque vente est comparée au taux d'achat moyen des DH encore en caisse.
+   Bénéfice d'une vente = FCFA reçus × taux d'achat moyen − total envoyé (frais supplémentaires compris). */
+function chrono(a, b) { return a.date.localeCompare(b.date) || String(a.created_at).localeCompare(String(b.created_at)); }
+function runStock(ops, stopAt) { // parcourt les opérations dans l'ordre ; stopAt(o) arrête avant o
+  const st = { dh: 0, cost: 0, last: null, profit: {}, buyRate: {} };
+  for (const o of ops.slice().sort(chrono)) {
+    if (stopAt && stopAt(o)) break;
+    if (o.kind === 'achat') {
+      const exact = o.fcfa * o.rate; // DH reçus non arrondis, si le montant saisi correspond au taux
+      st.dh += Math.abs(o.dh - exact) < 1 ? exact : +o.dh; st.cost += +o.fcfa;
+      st.last = st.cost > 0 ? st.dh / st.cost : st.last;
+    } else {
+      const ra = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : st.last; // taux moyen en caisse (ou dernier connu)
+      const sent = sentOf(o);
+      st.buyRate[o.id] = ra;
+      st.profit[o.id] = (ra ? o.fcfa * ra : o.fcfa * o.rate) - sent; // sans achat connu : taux de vente
+      if (ra && st.dh > 0) { st.cost -= Math.min(st.cost, sent / ra); st.dh -= sent; }
+      if (st.dh <= 0.0001) { st.dh = 0; st.cost = 0; }
+    }
+  }
+  st.avg = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : st.last;
+  return st;
+}
+let _pf = { ops: null, st: null };
+function stock() { if (_pf.ops !== S.ops) _pf = { ops: S.ops, st: runStock(S.ops) }; return _pf.st; }
+function profitOf(o) { return o.kind === 'vente' ? (stock().profit[o.id] || 0) : 0; }
 function totals(list) {
-  const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0, extra: 0 };
+  const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0, extra: 0, benefit: 0 };
   for (const o of list) {
     if (o.kind === 'achat') { t.aDh += +o.dh; t.aF += +o.fcfa; t.aN++; }
-    else { t.vDh += sentOf(o); t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); }
+    else { t.vDh += sentOf(o); t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); t.benefit += rnd(profitOf(o)); } // somme des bénéfices arrondis, comme dans le tableau
   }
-  t.benefit = t.aDh - t.vDh; // achats − total envoyé (frais supplémentaires compris)
+  t.solde = t.aDh - t.vDh; // DH achetés − DH envoyés sur la période
+  t.rateGain = t.benefit - t.perc + t.extra; // part du bénéfice venant du taux
   t.benefit = rnd(t.benefit);
   const base = Math.max(t.benefit, 0);
   t.tithe = rnd(base * S.set.tithe_pct / 100);
@@ -233,7 +274,8 @@ function viewLogin() {
 
 function opRow(o) {
   const A = o.kind === 'achat';
-  const extra = A ? 'taux ' + rateTxt(o.rate) : 'à percevoir ' + dh(perceive(o)) + (extraOf(o) ? ' · dont frais ' + dh(extraOf(o)) : '');
+  const pr = profitOf(o);
+  const extra = A ? 'taux ' + rateTxt(o.rate) : '<span class="' + (pr < 0 ? 'tV' : 'tA') + '">bénéfice ' + (pr < 0 ? '−' : '+') + dh(Math.abs(pr)) + '</span>' + (extraOf(o) ? ' · frais ' + dh(extraOf(o)) : '');
   return `<button class="op" data-act="edit" data-id="${o.id}">
     <span class="badge ${A ? 'A' : 'V'}">${A ? 'A' : 'V'}</span>
     <span class="mid"><b>${esc(o.client) || (A ? 'Achat' : 'Vente')}</b><span class="small mut">${dmy(o.date)} · ${fc(o.fcfa)}</span></span>
@@ -260,7 +302,7 @@ function viewHome() {
     <div style="display:flex;flex-direction:column;gap:4px">
       <span style="font-size:13px;opacity:.85">Bénéfice du mois</span>
       <span class="big">${dh(t.benefit)}</span>
-      <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} − Ventes ${dh(t.vDh)}</span>
+      <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} · Ventes ${dh(t.vDh)}</span>
       <span style="font-size:12px;opacity:.85">Achats ${fc(t.aF)} · Ventes ${fc(t.vF)}</span>
     </div>
     <div class="bar"></div>
@@ -332,33 +374,53 @@ function viewOps() {
   <button class="ghost" data-act="csv">Exporter toutes les opérations (CSV)</button>`;
 }
 
+function bilanRows() {
+  const [a, b] = bilanRange();
+  return S.ops.filter(o => inRange(o, a, b)).sort(chrono);
+}
 function viewBilan() {
-  const [a, b, label] = bilanRange();
-  const t = totals(S.ops.filter(o => inRange(o, a, b)));
+  const [, , label] = bilanRange();
+  const rows = bilanRows();
+  const t = totals(rows);
+  const st = stock();
   const seg = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']]
     .map(([k, l]) => `<button class="${S.bilanMode === k ? 'on' : ''}" data-act="bmode" data-k="${k}" style="height:36px;font-size:14px">${l}</button>`).join('');
+  const sub = x => `<div class="sub">${x}</div>`;
+  const tr = rows.map(o => {
+    const A = o.kind === 'achat', pr = profitOf(o);
+    const ach = A ? `<td class="num tA">${fmt(rnd(o.dh), 0)}${sub(fmt(o.fcfa, 0) + ' F')}</td>` : '<td class="num nil">—</td>';
+    const ven = A ? '<td class="num nil">—</td>' : `<td class="num tV">${fmt(rnd(sentOf(o)), 0)}${sub(fmt(o.fcfa, 0) + ' F')}<div class="sub ${pr < 0 ? 'tV' : 'tA'}" style="font-weight:700">${pr < 0 ? '−' : '+'}${fmt(Math.abs(rnd(pr)), 0)}</div></td>`;
+    return `<tr data-act="edit" data-id="${o.id}"><td class="d">${dmy(o.date)}</td><td class="n">${esc(o.client) || (A ? 'Achat' : 'Vente')}</td>${ach}${ven}</tr>`;
+  }).join('');
+  const sign = n => (n < 0 ? '−' : '+') + dh(Math.abs(n));
   return `
   <h1>Bilan</h1>
   <div class="seg" style="grid-template-columns:repeat(3,1fr)">${seg}</div>
   <div class="between"><button class="link" data-act="bshift" data-k="-1" aria-label="Période précédente" style="width:44px;font-size:22px">‹</button><b>${label}</b><button class="link" data-act="bshift" data-k="1" aria-label="Période suivante" style="width:44px;font-size:22px">›</button></div>
-  <div class="card">
-    <div class="line"><span>Achats · ${t.aN} opération${t.aN > 1 ? 's' : ''}</span><span class="tA">${dh(t.aDh)}</span></div>
-    <div class="line"><span>Ventes (total envoyé) · ${t.vN} op.</span><span class="tV">${dh(t.vDh)}</span></div>
-    ${t.extra ? '<div class="line" style="font-size:13px"><span>dont frais supplémentaires</span><span>' + dh(t.extra) + '</span></div>' : ''}
-    <div class="sep"></div>
-    <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice (achat − vente)</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
-    <div class="line" style="font-size:13px"><span>Montants à percevoir (frais)</span><span>${dh(t.perc)}</span></div>
-    <div class="line" style="font-size:13px"><span>FCFA envoyés (achats)</span><span>${fc(t.aF)}</span></div>
-    <div class="line" style="font-size:13px"><span>FCFA reçus (ventes)</span><span>${fc(t.vF)}</span></div>
+  <div class="card" style="padding:0;gap:0;overflow:hidden">
+    <div class="between" style="padding:14px 14px 10px;align-items:baseline"><h2 style="font-size:15px">Récapitulatif</h2><span class="small mut">${rows.length} opération${rows.length > 1 ? 's' : ''} · en DH</span></div>
+    ${rows.length ? `<table class="recap">
+      <thead><tr><th>Date</th><th>Nom</th><th class="num">Achat</th><th class="num">Vente</th></tr></thead>
+      <tbody>${tr}</tbody>
+      <tfoot><tr><td colspan="2">Total</td><td class="num">${fmt(rnd(t.aDh), 0)}<div class="sub">${fmt(t.aF, 0)} F</div></td><td class="num">${fmt(rnd(t.vDh), 0)}<div class="sub">${fmt(t.vF, 0)} F</div></td></tr></tfoot>
+    </table>` : '<div class="empty">Aucune opération sur cette période.</div>'}
+    <div class="col" style="padding:12px 14px 14px;gap:8px;border-top:1px solid #E8EBF3">
+      <div class="line" style="font-size:13px"><span>Frais de vente (commissions)</span><span>${sign(rnd(t.perc))}</span></div>
+      <div class="line" style="font-size:13px"><span>Gain sur le taux d’achat</span><span>${sign(rnd(t.rateGain))}</span></div>
+      ${t.extra ? `<div class="line" style="font-size:13px"><span>Frais supplémentaires</span><span class="tV">−${dh(t.extra)}</span></div>` : ''}
+      <div class="sep"></div>
+      <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
+      <div class="line" style="font-size:13px"><span>DH en caisse aujourd’hui</span><span>${dh(st.dh)}</span></div>
+      ${st.avg ? `<div class="line" style="font-size:13px"><span>Taux d’achat moyen en caisse</span><span>${rateTxt(st.avg)}</span></div>` : ''}
+    </div>
   </div>
-  <div class="hero" style="padding:16px;gap:12px;border-radius:16px">
-    <span style="font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#F2D58E">Répartition du bénéfice</span>
-    <div class="between"><div style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Dîme</b><span style="font-size:12px;opacity:.85">${fmt(S.set.tithe_pct)} % du bénéfice</span></div><b style="font-size:18px">${dh(t.tithe)}</b></div>
-    <div class="between"><div style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Épargne</b><span style="font-size:12px;opacity:.85">${fmt(S.set.saving_pct)} % du bénéfice</span></div><b style="font-size:18px">${dh(t.saving)}</b></div>
-    <div style="height:1px;background:rgba(255,255,255,.25)"></div>
-    <div class="between" style="font-size:14px"><span style="opacity:.9">Reste disponible</span><b>${dh(t.rest)}</b></div>
+  <div class="hero" style="padding:14px 16px;gap:8px;border-radius:16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;opacity:.85">Dîme ${fmt(S.set.tithe_pct)} %</span><b style="font-size:16px">${dh(t.tithe)}</b></div>
+    <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;opacity:.85">Épargne ${fmt(S.set.saving_pct)} %</span><b style="font-size:16px">${dh(t.saving)}</b></div>
+    <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;opacity:.85">Reste</span><b style="font-size:16px">${dh(t.rest)}</b></div>
   </div>
-  ${t.benefit < 0 ? '<p class="small mut" style="margin:0">Bénéfice négatif sur la période : pas de dîme ni d’épargne calculées.</p>' : ''}`;
+  ${t.benefit < 0 ? '<p class="small mut" style="margin:0">Bénéfice négatif sur la période : pas de dîme ni d’épargne calculées.</p>' : ''}
+  ${rows.length ? '<button class="ghost" data-act="csvBilan">Exporter le tableau (CSV)</button>' : ''}`;
 }
 
 function viewSettings() {
@@ -377,7 +439,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v9</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v10</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -431,6 +493,13 @@ function viewForm() {
         <div class="line"><span>Frais supplémentaires</span><span id="cExtra">0 DH</span></div>
         <div class="sep" style="background:var(--soft)"></div>
         <div class="between" style="align-items:baseline"><b style="font-size:14px">Total envoyé</b><b id="cTotal" style="font-size:22px" class="tV">—</b></div>
+      </div>
+      <div class="calc g"><span class="t">Bénéfice de la vente</span>
+        <div class="line"><span>Taux d’achat moyen en caisse</span><span id="cBuyRate">—</span></div>
+        <div class="line"><span>Valeur au taux d’achat</span><span id="cBuyVal">—</span></div>
+        <div class="sep"></div>
+        <div class="between" style="align-items:baseline"><b style="font-size:14px">Bénéfice</b><b id="cProfit" style="font-size:22px" class="tA">—</b></div>
+        <span class="small mut" id="cProfitNote"></span>
       </div>`;
   return `<form class="col" data-form="op" autocomplete="off">
     <div class="between"><button type="button" class="link" data-act="close">‹ Retour</button><h2 style="font-size:17px">${F.id ? 'Modifier' : 'Nouvelle opération'}</h2><span style="width:60px"></span></div>
@@ -464,6 +533,16 @@ function refreshCalc() {
     setText('cSent', sent >= 0 ? dh(sent) : '—');
     setText('cExtra', dh(c.extra));
     setText('cTotal', sent >= 0 ? dh(sent + c.extra) : '—');
+    const st = runStock(S.ops.filter(o => o.id !== F.id), o => o.date > F.date);
+    const ra = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : st.last;
+    const fc0 = num(F.fcfa);
+    setText('cBuyRate', ra ? rateTxt(ra) : 'inconnu');
+    const val = fc0 > 0 ? fc0 * (ra || num(F.rate)) : NaN;
+    setText('cBuyVal', val >= 0 ? fmt(fc0, 0) + ' × ' + rateTxt(ra || num(F.rate)) + ' = ' + dh(val) : '—');
+    const pr = val >= 0 && sent >= 0 ? val - sent - c.extra : NaN;
+    const pe = document.getElementById('cProfit');
+    if (pe) { pe.textContent = isNaN(pr) ? '—' : (pr < 0 ? '−' : '+') + dh(Math.abs(pr)); pe.className = pr < 0 ? 'tV' : 'tA'; }
+    setText('cProfitNote', ra ? 'Valeur au taux d’achat − total envoyé' : 'Aucun achat enregistré avant cette date : le bénéfice ne compte que les frais de vente.');
     setText('cPerc', c.ok ? dh(c.perc) : '—');
     setText('cFormula', (c.ok ? fmt(num(F.fcfa), 0) + ' FCFA' : 'FCFA') + ' × ' + fmt(F.fee_pct, 3) + ' % × ' + rateTxt(num(F.rate)));
     setText('dhHint', c.ok ? 'Suggéré : ' + dh(c.auto) + ' (équivalent − frais)' + (F.dhTouched ? ' · montant saisi à la main' : '') : '');
@@ -490,10 +569,23 @@ async function saveForm() {
 }
 
 /* ---------- export ---------- */
+function downloadCSV(lines, name) {
+  const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v ?? '').replace('.', ','); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+function exportBilan() {
+  const rows = bilanRows(), t = totals(rows), [a, b] = bilanRange();
+  const lines = [['Date', 'Nom', 'Achat (DH)', 'Achat (FCFA)', 'Vente (DH)', 'Vente (FCFA)', 'Bénéfice (DH)']]
+    .concat(rows.map(o => o.kind === 'achat' ? [o.date, o.client, rnd(o.dh), o.fcfa, '', '', ''] : [o.date, o.client, '', '', rnd(sentOf(o)), o.fcfa, rnd(profitOf(o))]))
+    .concat([['Total', '', rnd(t.aDh), t.aF, rnd(t.vDh), t.vF, t.benefit]]);
+  downloadCSV(lines, 'bilan-' + a + '-' + b + '.csv');
+}
 function exportCSV() {
   if (!S.ops.length) return toast('Aucune opération à exporter.');
-  const head = ['Type', 'Client', 'Date', 'FCFA', 'DH', 'Taux', 'Frais %', 'Frais supplémentaires (DH)', 'Total envoyé (DH)', 'Montant à percevoir (DH)'];
-  const lines = [head].concat(S.ops.slice().reverse().map(o => [o.kind === 'achat' ? 'Achat' : 'Vente', o.client, o.date, o.fcfa, o.dh, o.rate, o.fee_pct, o.extra_fee || 0, o.kind === 'vente' ? sentOf(o) : '', r2(perceive(o))]));
+  const head = ['Type', 'Client', 'Date', 'FCFA', 'DH', 'Taux', 'Frais %', 'Frais supplémentaires (DH)', 'Total envoyé (DH)', 'Montant à percevoir (DH)', 'Bénéfice (DH)'];
+  const lines = [head].concat(S.ops.slice().reverse().map(o => [o.kind === 'achat' ? 'Achat' : 'Vente', o.client, o.date, o.fcfa, o.dh, o.rate, o.fee_pct, o.extra_fee || 0, o.kind === 'vente' ? sentOf(o) : '', r2(perceive(o)), o.kind === 'vente' ? rnd(profitOf(o)) : '']));
   const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v ?? '').replace('.', ','); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -520,6 +612,7 @@ document.addEventListener('click', async e => {
     case 'toSignup': S.signup = true; S.authMsg = ''; render(); break;
     case 'toLogin': S.signup = false; S.authMsg = ''; render(); break;
     case 'csv': exportCSV(); break;
+    case 'csvBilan': exportBilan(); break;
     case 'delete': {
       if (!confirm('Supprimer cette opération ?')) return;
       const id = S.form.id; const { error } = await sb.from('change_ops').delete().eq('id', id);
