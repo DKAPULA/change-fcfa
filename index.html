@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2A47C2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Change">
+<title>Change FCFA ↔ DH</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.99.3/dist/umd/supabase.min.js"></script>
+<style>
+:root{--blue:#2A47C2;--blue-d:#1C3290;--gold:#E3B54A;--bg:#F4F6FB;--ink:#141A33;--mut:#55607F;--line:#D5DAEA;--soft:#E2E6F2;--green:#1E6B3A;--green-bg:#E3F3E8;--orange:#A3470F;--orange-bg:#FCEBDD;--card:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+#app{max-width:520px;margin:0 auto;min-height:100vh;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 96px)}
+#app.noNav{padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
+h1{margin:0;font-size:22px;font-weight:700}
+h2{margin:0;font-size:16px;font-weight:700}
+.row{display:flex;align-items:center;gap:10px}
+.between{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.col{display:flex;flex-direction:column;gap:14px}
+.mut{color:var(--mut)}
+.small{font-size:12px}
+.pill{height:36px;padding:0 6px;border-radius:18px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px;display:flex;align-items:center;gap:2px}
+.pill button{border:0;background:none;width:30px;height:34px;font-size:18px;color:var(--blue)}
+.hero{background:var(--blue);border-radius:20px;padding:20px;color:#fff;display:flex;flex-direction:column;gap:14px}
+.hero .big{font-size:32px;font-weight:700;letter-spacing:-.5px}
+.hero .bar{height:2px;width:48px;background:var(--gold);border-radius:1px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.glass{background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.glass b{font-size:17px}
+.bigbtn{height:52px;border-radius:14px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px}
+.card{background:var(--card);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.op{background:#fff;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;border:0;width:100%;text-align:left}
+.badge{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
+.A{background:var(--green-bg);color:var(--green)}.V{background:var(--orange-bg);color:var(--orange)}
+.tA{color:var(--green)}.tV{color:var(--orange)}
+.op .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.op .mid b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op .end{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.seg{background:var(--soft);border-radius:14px;padding:4px;display:grid;gap:4px}
+.seg button{height:40px;border:0;border-radius:10px;background:none;font-weight:600;font-size:15px;color:var(--mut)}
+.seg button.on{background:#fff;box-shadow:0 1px 3px rgba(20,26,51,.12);font-weight:700}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:var(--mut)}
+.inp{height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 12px;font-size:16px;font-weight:500;color:var(--ink);width:100%}
+.money{display:flex;align-items:center;height:54px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 14px;gap:8px}
+.money:focus-within,.inp:focus{border:2px solid var(--blue);outline:0}
+.money input{flex:1;min-width:0;border:0;outline:0;font-size:22px;font-weight:700;background:transparent}
+.money.sm{height:46px}.money.sm input{font-size:17px}
+.money span{font-size:13px;font-weight:600;color:var(--mut)}
+.calc{background:#FFF8E8;border:1px solid #EFD9A3;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.calc .t{font-size:12px;font-weight:700;color:#7A5A10;letter-spacing:.4px;text-transform:uppercase}
+.calc.g{background:#EEF6F0;border-color:#BFE0C9}.calc.g .t{color:var(--green)}
+.line{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.line span:first-child{color:var(--mut)}.line span:last-child{font-weight:600;text-align:right}
+.sep{height:1px;background:var(--soft)}
+.calc .sep{background:#EFD9A3}.calc.g .sep{background:#BFE0C9}
+.primary{height:54px;border-radius:16px;border:0;background:var(--blue);color:#fff;font-weight:700;font-size:16px;width:100%}
+.primary:disabled{opacity:.5}
+.ghost{height:48px;border-radius:14px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px;width:100%}
+.danger{color:#B3261E}
+.link{border:0;background:none;color:var(--blue);font-weight:600;font-size:15px;min-height:44px;padding:0}
+.empty{text-align:center;padding:28px 10px;color:var(--mut);font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #E2E6F2;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav .in{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);height:62px}
+nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--mut)}
+nav button.on{color:var(--blue);font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+.warn{background:#FDECEA;color:#8C1D18;border-radius:14px;padding:14px;font-size:14px;line-height:1.4}
+.login{min-height:80vh;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.logo{width:72px;height:72px;border-radius:18px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-direction:column;line-height:1.05}
+.logo i{font-style:normal;color:var(--gold);font-size:13px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav" hidden><div class="in">
+  <button data-tab="home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+  <button data-tab="ops"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 7h13l-3-3M17 17H4l3 3"/></svg>Opérations</button>
+  <button data-tab="bilan"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Bilan</button>
+  <button data-tab="settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Réglages</button>
+</div></nav>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+const CFG = window.CHANGE_CONFIG || {};
+const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+const DEFAULTS = { rate: 0.016, fee_pct: 3.5, tithe_pct: 10, saving_pct: 20 };
+const $app = document.getElementById('app'), $nav = document.getElementById('nav');
+
+const S = {
+  user: null, ops: [], set: { ...DEFAULTS }, loaded: false, dbError: null,
+  tab: 'home', month: ym(new Date()), opsFilter: 'all',
+  bilanMode: 'month', bilanAnchor: today(), form: null, busy: false
+};
+
+/* ---------- utilitaires ---------- */
+function today() { const d = new Date(); return iso(d); }
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function ym(d) { return iso(d).slice(0, 7); }
+function parseISO(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); }
+function num(v) { if (v == null) return NaN; const s = String(v).replace(/[\s  ]/g, '').replace(',', '.'); return s === '' ? NaN : Number(s); }
+function r2(n) { return Math.round(n * 100) / 100; }
+function fmt(n, max = 2) { return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: max }).format(n || 0); }
+function dh(n) { return fmt(n, 2) + ' DH'; }
+function fc(n) { return fmt(n, 0) + ' FCFA'; }
+function rateTxt(n) { return fmt(n, 6); }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function dmy(s) { const [y, m, d] = s.split('-'); return d + '/' + m; }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function monthLabel(m) { return cap(parseISO(m + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })); }
+function monthShort(m) { return cap(parseISO(m + '-01').toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })); }
+function shiftMonth(m, k) { const d = parseISO(m + '-01'); d.setMonth(d.getMonth() + k); return ym(d); }
+let toastT;
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* Calculs */
+function perceive(o) { return o.kind === 'vente' ? o.fcfa * (o.fee_pct / 100) * o.rate : 0; } // FCFA × frais × taux
+function totals(list) {
+  const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0 };
+  for (const o of list) {
+    if (o.kind === 'achat') { t.aDh += +o.dh; t.aF += +o.fcfa; t.aN++; }
+    else { t.vDh += +o.dh; t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); }
+  }
+  t.benefit = t.aDh - t.vDh;
+  const base = Math.max(t.benefit, 0);
+  t.tithe = base * S.set.tithe_pct / 100;
+  t.saving = base * S.set.saving_pct / 100;
+  t.rest = t.benefit - t.tithe - t.saving;
+  return t;
+}
+function inRange(o, a, b) { return o.date >= a && o.date <= b; }
+function monthRange(m) { const d = parseISO(m + '-01'); const e = new Date(d.getFullYear(), d.getMonth() + 1, 0); return [iso(d), iso(e)]; }
+function bilanRange() {
+  const d = parseISO(S.bilanAnchor);
+  if (S.bilanMode === 'week') {
+    const s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const e = new Date(s); e.setDate(s.getDate() + 6);
+    const f = x => x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    return [iso(s), iso(e), 'Du ' + f(s) + ' au ' + f(e)];
+  }
+  if (S.bilanMode === 'year') return [d.getFullYear() + '-01-01', d.getFullYear() + '-12-31', String(d.getFullYear())];
+  const [a, b] = monthRange(ym(d)); return [a, b, monthLabel(ym(d))];
+}
+function shiftBilan(k) {
+  const d = parseISO(S.bilanAnchor);
+  if (S.bilanMode === 'week') d.setDate(d.getDate() + 7 * k);
+  else if (S.bilanMode === 'year') d.setFullYear(d.getFullYear() + k);
+  else { d.setDate(1); d.setMonth(d.getMonth() + k); }
+  S.bilanAnchor = iso(d);
+}
+
+/* ---------- données ---------- */
+function isMissingTable(err) { return err && (err.code === '42P01' || err.code === 'PGRST205' || /change_(ops|settings)/.test(err.message || '')); }
+async function loadAll() {
+  S.dbError = null;
+  const [o, s] = await Promise.all([
+    sb.from('change_ops').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(10000),
+    sb.from('change_settings').select('*').maybeSingle()
+  ]);
+  const err = o.error || s.error;
+  if (err) { S.dbError = isMissingTable(err) ? 'missing' : (err.message || 'Erreur inconnue'); S.loaded = true; return; }
+  S.ops = (o.data || []).map(x => ({ ...x, fcfa: +x.fcfa, dh: +x.dh, rate: +x.rate, fee_pct: +x.fee_pct }));
+  if (s.data) S.set = { rate: +s.data.rate, fee_pct: +s.data.fee_pct, tithe_pct: +s.data.tithe_pct, saving_pct: +s.data.saving_pct };
+  else S.set = { ...DEFAULTS };
+  S.loaded = true;
+}
+
+/* ---------- rendu ---------- */
+function render() {
+  if (!S.user) { $nav.hidden = true; $app.className = 'noNav'; $app.innerHTML = viewLogin(); return; }
+  if (!S.loaded) { $nav.hidden = true; $app.innerHTML = '<div class="empty">Chargement…</div>'; return; }
+  if (S.form) { $nav.hidden = true; $app.className = 'noNav'; $app.innerHTML = viewForm(); refreshCalc(); return; }
+  $nav.hidden = false; $app.className = '';
+  $nav.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  const warn = S.dbError ? (S.dbError === 'missing'
+    ? '<div class="warn"><b>Base pas encore prête.</b> Lance le script <b>change-supabase.sql</b> dans Supabase › SQL Editor, puis rouvre l’appli.</div>'
+    : '<div class="warn"><b>Erreur de chargement :</b> ' + esc(S.dbError) + '</div>') : '';
+  const v = { home: viewHome, ops: viewOps, bilan: viewBilan, settings: viewSettings }[S.tab]();
+  $app.innerHTML = '<div class="col">' + warn + v + '</div>';
+}
+
+function viewLogin() {
+  return `<form class="login" data-form="login">
+    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div><h1>Bienvenue</h1><p class="mut" style="margin:6px 0 0">Connecte-toi pour suivre ton change FCFA ↔ DH.</p></div>
+    <label class="f">Email<input class="inp" type="email" name="email" autocomplete="username" required></label>
+    <label class="f">Mot de passe<input class="inp" type="password" name="password" autocomplete="current-password" required></label>
+    <button class="primary" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Connexion…' : 'Se connecter'}</button>
+  </form>`;
+}
+
+function opRow(o) {
+  const A = o.kind === 'achat';
+  const extra = A ? 'taux ' + rateTxt(o.rate) : 'à percevoir ' + dh(perceive(o));
+  return `<button class="op" data-act="edit" data-id="${o.id}">
+    <span class="badge ${A ? 'A' : 'V'}">${A ? 'A' : 'V'}</span>
+    <span class="mid"><b>${esc(o.client) || (A ? 'Achat' : 'Vente')}</b><span class="small mut">${dmy(o.date)} · ${fc(o.fcfa)}</span></span>
+    <span class="end"><b class="${A ? 'tA' : 'tV'}" style="font-size:14px">${A ? '+' : '−'}${dh(o.dh)}</b><span class="mut" style="font-size:11px">${extra}</span></span>
+  </button>`;
+}
+
+function monthPill() {
+  return `<div class="pill"><button data-act="month" data-k="-1" aria-label="Mois précédent">‹</button>${monthShort(S.month)}<button data-act="month" data-k="1" aria-label="Mois suivant">›</button></div>`;
+}
+
+function viewHome() {
+  const [a, b] = monthRange(S.month);
+  const list = S.ops.filter(o => inRange(o, a, b));
+  const t = totals(list);
+  const name = S.user.user_metadata && S.user.user_metadata.first_name;
+  const h = new Date().getHours();
+  return `
+  <div class="between">
+    <div style="display:flex;flex-direction:column;gap:2px"><span class="small mut" style="font-size:13px">${h < 18 ? 'Bonjour' : 'Bonsoir'}${name ? ', ' + esc(name) : ''}</span><h1>Mon change</h1></div>
+    ${monthPill()}
+  </div>
+  <div class="hero">
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:13px;opacity:.85">Bénéfice du mois</span>
+      <span class="big">${dh(t.benefit)}</span>
+      <span style="font-size:12px;opacity:.85">Achats ${dh(t.aDh)} − Ventes ${dh(t.vDh)}</span>
+    </div>
+    <div class="bar"></div>
+    <div class="grid2">
+      <div class="glass"><span style="font-size:12px;opacity:.85">Dîme (${fmt(S.set.tithe_pct)} %)</span><b>${dh(t.tithe)}</b></div>
+      <div class="glass"><span style="font-size:12px;opacity:.85">Épargne (${fmt(S.set.saving_pct)} %)</span><b>${dh(t.saving)}</b></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <button class="bigbtn tA" data-act="new" data-kind="achat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Achat</button>
+    <button class="bigbtn tV" data-act="new" data-kind="vente"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>Vente</button>
+  </div>
+  <div class="between"><h2>Dernières opérations</h2><button class="link" style="font-size:13px" data-tab="ops">Tout voir ›</button></div>
+  <div class="col" style="gap:8px">${list.length ? list.slice(0, 6).map(opRow).join('') : '<div class="empty">Aucune opération ce mois-ci.<br>Touche Achat ou Vente pour commencer.</div>'}</div>`;
+}
+
+function viewOps() {
+  const [a, b] = monthRange(S.month);
+  let list = S.ops.filter(o => inRange(o, a, b));
+  if (S.opsFilter !== 'all') list = list.filter(o => o.kind === S.opsFilter);
+  const seg = [['all', 'Toutes'], ['achat', 'Achats'], ['vente', 'Ventes']]
+    .map(([k, l]) => `<button class="${S.opsFilter === k ? 'on' : ''}" data-act="filter" data-k="${k}">${l}</button>`).join('');
+  return `
+  <div class="between"><h1>Opérations</h1>${monthPill()}</div>
+  <div class="seg" style="grid-template-columns:repeat(3,1fr)">${seg}</div>
+  <div class="col" style="gap:8px">${list.length ? list.map(opRow).join('') : '<div class="empty">Aucune opération.</div>'}</div>
+  <div class="grid2">
+    <button class="bigbtn tA" data-act="new" data-kind="achat">+ Achat</button>
+    <button class="bigbtn tV" data-act="new" data-kind="vente">+ Vente</button>
+  </div>
+  <button class="ghost" data-act="csv">Exporter toutes les opérations (CSV)</button>`;
+}
+
+function viewBilan() {
+  const [a, b, label] = bilanRange();
+  const t = totals(S.ops.filter(o => inRange(o, a, b)));
+  const seg = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']]
+    .map(([k, l]) => `<button class="${S.bilanMode === k ? 'on' : ''}" data-act="bmode" data-k="${k}" style="height:36px;font-size:14px">${l}</button>`).join('');
+  return `
+  <h1>Bilan</h1>
+  <div class="seg" style="grid-template-columns:repeat(3,1fr)">${seg}</div>
+  <div class="between"><button class="link" data-act="bshift" data-k="-1" aria-label="Période précédente" style="width:44px;font-size:22px">‹</button><b>${label}</b><button class="link" data-act="bshift" data-k="1" aria-label="Période suivante" style="width:44px;font-size:22px">›</button></div>
+  <div class="card">
+    <div class="line"><span>Achats · ${t.aN} opération${t.aN > 1 ? 's' : ''}</span><span class="tA">${dh(t.aDh)}</span></div>
+    <div class="line"><span>Ventes · ${t.vN} opération${t.vN > 1 ? 's' : ''}</span><span class="tV">${dh(t.vDh)}</span></div>
+    <div class="sep"></div>
+    <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice (achat − vente)</b><b style="font-size:24px;color:var(--blue)">${dh(t.benefit)}</b></div>
+    <div class="line" style="font-size:13px"><span>Montants à percevoir (frais)</span><span>${dh(t.perc)}</span></div>
+    <div class="line" style="font-size:13px"><span>FCFA envoyés (achats)</span><span>${fc(t.aF)}</span></div>
+    <div class="line" style="font-size:13px"><span>FCFA reçus (ventes)</span><span>${fc(t.vF)}</span></div>
+  </div>
+  <div class="hero" style="padding:16px;gap:12px;border-radius:16px">
+    <span style="font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#F2D58E">Répartition du bénéfice</span>
+    <div class="between"><div style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Dîme</b><span style="font-size:12px;opacity:.85">${fmt(S.set.tithe_pct)} % du bénéfice</span></div><b style="font-size:18px">${dh(t.tithe)}</b></div>
+    <div class="between"><div style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Épargne</b><span style="font-size:12px;opacity:.85">${fmt(S.set.saving_pct)} % du bénéfice</span></div><b style="font-size:18px">${dh(t.saving)}</b></div>
+    <div style="height:1px;background:rgba(255,255,255,.25)"></div>
+    <div class="between" style="font-size:14px"><span style="opacity:.9">Reste disponible</span><b>${dh(t.rest)}</b></div>
+  </div>
+  ${t.benefit < 0 ? '<p class="small mut" style="margin:0">Bénéfice négatif sur la période : pas de dîme ni d’épargne calculées.</p>' : ''}`;
+}
+
+function viewSettings() {
+  const s = S.set;
+  return `
+  <h1>Réglages</h1>
+  <form class="card" data-form="settings">
+    <div class="grid2">
+      <label class="f">Taux de change habituel<input class="inp" name="rate" inputmode="decimal" value="${esc(String(s.rate).replace('.', ','))}"></label>
+      <label class="f">Frais (%)<input class="inp" name="fee_pct" inputmode="decimal" value="${esc(String(s.fee_pct).replace('.', ','))}"></label>
+      <label class="f">Dîme (% du bénéfice)<input class="inp" name="tithe_pct" inputmode="decimal" value="${esc(String(s.tithe_pct).replace('.', ','))}"></label>
+      <label class="f">Épargne (% du bénéfice)<input class="inp" name="saving_pct" inputmode="decimal" value="${esc(String(s.saving_pct).replace('.', ','))}"></label>
+    </div>
+    <p class="small mut" style="margin:0">Le taux et les frais s’appliquent aux nouvelles ventes. Les opérations déjà enregistrées gardent les leurs.</p>
+    <button class="primary" type="submit">Enregistrer</button>
+  </form>
+  <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
+  <button class="ghost danger" data-act="logout">Se déconnecter</button>
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v1</p>`;
+}
+
+/* ---------- formulaire achat / vente ---------- */
+function lastAchatRate() { const o = S.ops.find(x => x.kind === 'achat'); return o ? o.rate : S.set.rate; }
+function newForm(kind, src) {
+  if (src) return { id: src.id, kind: src.kind, client: src.client, date: src.date, fcfa: fmt(src.fcfa, 2), dh: fmt(src.dh, 2), rate: String(src.rate).replace('.', ','), fee_pct: src.fee_pct, dhTouched: true };
+  return { id: null, kind, client: '', date: today(), fcfa: '', dh: '', rate: String(kind === 'achat' ? lastAchatRate() : S.set.rate).replace('.', ','), fee_pct: S.set.fee_pct, dhTouched: false };
+}
+function formCalc(F) {
+  const f = num(F.fcfa), r = num(F.rate);
+  const ok = f > 0 && r > 0;
+  if (F.kind === 'achat') return { ok, auto: ok ? r2(f * r) : NaN, ref: ok ? f * S.set.rate : NaN };
+  const perc = ok ? f * (F.fee_pct / 100) * r : NaN;
+  return { ok, equiv: ok ? f * r : NaN, perc, auto: ok ? r2(f * r - perc) : NaN };
+}
+function viewForm() {
+  const F = S.form, A = F.kind === 'achat';
+  const clients = [...new Set(S.ops.map(o => o.client).filter(Boolean))].slice(0, 200);
+  const seg = `<div class="seg" style="grid-template-columns:repeat(2,1fr)">
+    <button type="button" class="${A ? 'on tA' : ''}" data-act="kind" data-k="achat">Achat</button>
+    <button type="button" class="${!A ? 'on tV' : ''}" data-act="kind" data-k="vente">Vente</button></div>`;
+  const money = (name, label, unit, extra = '', cls = '') => `<label class="f">${label}<div class="money ${cls}"><input name="${name}" data-f="${name}" inputmode="decimal" autocomplete="off" value="${esc(F[name])}" aria-label="${label}">${'<span>' + unit + '</span>'}</div>${extra}</label>`;
+  const body = A
+    ? `<div class="card" style="gap:12px">
+        ${money('fcfa', 'FCFA envoyés', 'FCFA')}
+        ${money('rate', 'Taux de change de cet achat', 'DH pour 1 FCFA', '', 'sm')}
+        ${money('dh', 'DH reçus', 'DH', '<span class="small" id="dhHint" style="font-weight:500"></span>')}
+      </div>
+      <div class="calc g"><span class="t">Repère</span>
+        <div class="line"><span>Au taux habituel ${rateTxt(S.set.rate)}</span><span id="cRef">—</span></div>
+        <div class="sep"></div>
+        <div class="between" style="align-items:baseline"><b style="font-size:14px">Écart</b><b id="cGap" style="font-size:20px" class="tA">—</b></div>
+      </div>`
+    : `<div class="card" style="gap:12px">
+        ${money('fcfa', 'FCFA reçus du client', 'FCFA')}
+        ${money('dh', 'DH envoyés', 'DH', '<span class="small" id="dhHint" style="font-weight:500"></span>')}
+      </div>
+      <div class="calc"><span class="t">Calcul automatique</span>
+        <div class="line"><span>Taux de change</span><span>${rateTxt(num(F.rate))}</span></div>
+        <div class="line"><span>Équivalent</span><span id="cEq">—</span></div>
+        <div class="line"><span>Frais</span><span>${fmt(F.fee_pct, 3)} %</span></div>
+        <div class="sep"></div>
+        <div class="between" style="align-items:baseline"><b style="font-size:14px">Montant à percevoir</b><b id="cPerc" style="font-size:22px;color:var(--blue)">—</b></div>
+        <span class="small mut" id="cFormula">FCFA × ${fmt(F.fee_pct, 3)} % × ${rateTxt(num(F.rate))}</span>
+      </div>`;
+  return `<form class="col" data-form="op" autocomplete="off">
+    <div class="between"><button type="button" class="link" data-act="close">‹ Retour</button><h2 style="font-size:17px">${F.id ? 'Modifier' : 'Nouvelle opération'}</h2><span style="width:60px"></span></div>
+    ${F.id ? '' : seg}
+    <div class="grid2">
+      <label class="f">${A ? 'Nom (fournisseur)' : 'Nom du client'}<input class="inp" data-f="client" list="clients" value="${esc(F.client)}"></label>
+      <label class="f">Date<input class="inp" type="date" data-f="date" value="${esc(F.date)}" required></label>
+    </div>
+    <datalist id="clients">${clients.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    ${body}
+    <button class="primary" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Enregistrement…' : (F.id ? 'Enregistrer les modifications' : (A ? 'Enregistrer l’achat' : 'Enregistrer la vente'))}</button>
+    ${F.id ? '<button type="button" class="ghost danger" data-act="delete">Supprimer l’opération</button>' : ''}
+  </form>`;
+}
+function setText(id, t) { const el = document.getElementById(id); if (el) el.textContent = t; }
+function refreshCalc() {
+  const F = S.form; if (!F) return;
+  const c = formCalc(F);
+  const dhIn = $app.querySelector('[data-f="dh"]');
+  if (!F.dhTouched && dhIn) { F.dh = c.ok ? fmt(c.auto, 2) : ''; if (document.activeElement !== dhIn) dhIn.value = F.dh; }
+  if (F.kind === 'achat') {
+    setText('dhHint', c.ok ? 'Calculé : ' + fmt(num(F.fcfa), 0) + ' × ' + rateTxt(num(F.rate)) + ' = ' + dh(c.auto) + (F.dhTouched ? ' (tu as saisi un autre montant)' : ' (modifiable)') : 'Saisis les FCFA et le taux.');
+    const got = num(F.dh);
+    setText('cRef', c.ok ? dh(c.ref) : '—');
+    const gap = c.ok && got >= 0 ? got - c.ref : NaN;
+    const g = document.getElementById('cGap');
+    if (g) { g.textContent = isNaN(gap) ? '—' : (gap >= 0 ? '+' : '−') + dh(Math.abs(gap)); g.className = gap < 0 ? 'tV' : 'tA'; }
+  } else {
+    setText('cEq', c.ok ? fmt(num(F.fcfa), 0) + ' × ' + rateTxt(num(F.rate)) + ' = ' + dh(c.equiv) : '—');
+    setText('cPerc', c.ok ? dh(c.perc) : '—');
+    setText('cFormula', (c.ok ? fmt(num(F.fcfa), 0) + ' FCFA' : 'FCFA') + ' × ' + fmt(F.fee_pct, 3) + ' % × ' + rateTxt(num(F.rate)));
+    setText('dhHint', c.ok ? 'Suggéré : ' + dh(c.auto) + ' (équivalent − frais)' + (F.dhTouched ? ' · montant saisi à la main' : '') : '');
+  }
+}
+async function saveForm() {
+  const F = S.form, f = num(F.fcfa), d = num(F.dh), r = num(F.rate);
+  if (!(f > 0)) return toast('Indique le montant en FCFA.');
+  if (!(r > 0)) return toast('Indique un taux de change valide.');
+  if (!(d >= 0)) return toast('Indique le montant en DH.');
+  if (!F.date) return toast('Indique la date.');
+  const row = { kind: F.kind, client: (F.client || '').trim(), date: F.date, fcfa: r2(f), dh: r2(d), rate: r, fee_pct: F.kind === 'vente' ? +F.fee_pct : 0 };
+  S.busy = true; render();
+  const q = F.id ? sb.from('change_ops').update(row).eq('id', F.id).select().single() : sb.from('change_ops').insert(row).select().single();
+  const { data, error } = await q;
+  S.busy = false;
+  if (error) { render(); return toast(isMissingTable(error) ? 'Base pas prête : lance change-supabase.sql dans Supabase.' : 'Erreur : ' + error.message); }
+  const saved = { ...data, fcfa: +data.fcfa, dh: +data.dh, rate: +data.rate, fee_pct: +data.fee_pct };
+  S.ops = S.ops.filter(o => o.id !== saved.id).concat(saved).sort((a, b) => b.date.localeCompare(a.date) || String(b.created_at).localeCompare(String(a.created_at)));
+  S.month = saved.date.slice(0, 7);
+  S.form = null; render(); toast(F.id ? 'Opération modifiée' : (saved.kind === 'achat' ? 'Achat enregistré' : 'Vente enregistrée'));
+}
+
+/* ---------- export ---------- */
+function exportCSV() {
+  if (!S.ops.length) return toast('Aucune opération à exporter.');
+  const head = ['Type', 'Client', 'Date', 'FCFA', 'DH', 'Taux', 'Frais %', 'Montant à percevoir (DH)'];
+  const lines = [head].concat(S.ops.slice().reverse().map(o => [o.kind === 'achat' ? 'Achat' : 'Vente', o.client, o.date, o.fcfa, o.dh, o.rate, o.fee_pct, r2(perceive(o))]));
+  const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v ?? '').replace('.', ','); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'change-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- événements ---------- */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; S.form = null; render(); window.scrollTo(0, 0); return; }
+  const k = t.dataset.k;
+  switch (t.dataset.act) {
+    case 'month': S.month = shiftMonth(S.month, +k); render(); break;
+    case 'filter': S.opsFilter = k; render(); break;
+    case 'bmode': S.bilanMode = k; render(); break;
+    case 'bshift': shiftBilan(+k); render(); break;
+    case 'new': S.form = newForm(t.dataset.kind); render(); window.scrollTo(0, 0); break;
+    case 'edit': { const o = S.ops.find(x => x.id === t.dataset.id); if (o) { S.form = newForm(o.kind, o); render(); window.scrollTo(0, 0); } break; }
+    case 'kind': if (S.form.kind !== k) { const keep = { client: S.form.client, date: S.form.date, fcfa: S.form.fcfa }; S.form = { ...newForm(k), ...keep }; render(); } break;
+    case 'close': S.form = null; render(); break;
+    case 'csv': exportCSV(); break;
+    case 'delete': {
+      if (!confirm('Supprimer cette opération ?')) return;
+      const id = S.form.id; const { error } = await sb.from('change_ops').delete().eq('id', id);
+      if (error) return toast('Erreur : ' + error.message);
+      S.ops = S.ops.filter(o => o.id !== id); S.form = null; render(); toast('Opération supprimée'); break;
+    }
+    case 'logout':
+      if (!confirm('Se déconnecter ?')) return;
+      await sb.auth.signOut(); S.user = null; S.loaded = false; S.ops = []; render(); break;
+  }
+});
+document.addEventListener('input', e => {
+  const el = e.target; if (!S.form || !el.dataset.f) return;
+  const f = el.dataset.f; S.form[f] = el.value;
+  if (f === 'dh') S.form.dhTouched = el.value.trim() !== '';
+  if (f === 'fcfa' || f === 'rate' || f === 'dh') refreshCalc();
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, kind = form.dataset.form;
+  if (kind === 'op') return saveForm();
+  if (kind === 'login') {
+    const fd = new FormData(form); S.busy = true; render();
+    const { data, error } = await sb.auth.signInWithPassword({ email: fd.get('email'), password: fd.get('password') });
+    S.busy = false;
+    if (error) { render(); return toast('Connexion impossible : ' + error.message); }
+    S.user = data.user; await loadAll(); render(); return;
+  }
+  if (kind === 'settings') {
+    const fd = new FormData(form), v = {};
+    for (const key of ['rate', 'fee_pct', 'tithe_pct', 'saving_pct']) { v[key] = num(fd.get(key)); if (!(v[key] >= 0)) return toast('Valeur invalide.'); }
+    if (!(v.rate > 0)) return toast('Le taux doit être supérieur à 0.');
+    const { error } = await sb.from('change_settings').upsert({ user_id: S.user.id, ...v, updated_at: new Date().toISOString() });
+    if (error) return toast(isMissingTable(error) ? 'Base pas prête : lance change-supabase.sql.' : 'Erreur : ' + error.message);
+    S.set = v; render(); toast('Réglages enregistrés');
+  }
+});
+
+/* ---------- démarrage ---------- */
+(async function start() {
+  render();
+  const { data } = await sb.auth.getSession();
+  if (data.session) { S.user = data.session.user; await loadAll(); }
+  render();
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT') { S.user = null; S.loaded = false; render(); } else if (session) S.user = session.user; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
