@@ -112,6 +112,8 @@ nav button.on{color:var(--blue);font-weight:600}
 <script>
 'use strict';
 const CFG = window.CHANGE_CONFIG || {};
+const FROM_RECOVERY = /type=recovery/.test(location.hash + location.search); // lien « mot de passe oublié »
+const LINK_ERROR = /error_code=/.test(location.hash + location.search); // lien expiré ou déjà utilisé
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
 const DEFAULTS = { rate: 0.016, fee_pct: 3.5, tithe_pct: 10, saving_pct: 20 };
 const $app = document.getElementById('app'), $nav = document.getElementById('nav');
@@ -240,6 +242,7 @@ async function loadAll() {
 
 /* ---------- rendu ---------- */
 function render() {
+  if (S.recovery) { $nav.hidden = true; $app.className = 'noNav'; $app.innerHTML = viewNewPassword(); return; }
   if (!S.user) { $nav.hidden = true; $app.className = 'noNav'; $app.innerHTML = viewLogin(); return; }
   if (!S.loaded) { $nav.hidden = true; $app.innerHTML = '<div class="empty">Chargement…</div>'; return; }
   if (S.form) { $nav.hidden = true; $app.className = 'noNav'; $app.innerHTML = viewForm(); refreshCalc(); return; }
@@ -262,6 +265,14 @@ function authMsg(form, html) {
   w.innerHTML = html; w.scrollIntoView({ block: 'nearest' });
 }
 function viewLogin() {
+  if (S.forgot) return `<form class="login" data-form="forgot">
+    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div><h1>Mot de passe oublié</h1><p class="mut" style="margin:6px 0 0">Indique ton email : tu recevras un lien pour choisir un nouveau mot de passe.</p></div>
+    <label class="f">Email<input class="inp" type="email" name="email" autocomplete="username" required></label>
+    ${S.authMsg ? '<div class="warn">' + S.authMsg + '</div>' : ''}
+    <button class="primary" type="submit">Envoyer le lien</button>
+    <button class="link" type="button" data-act="toLogin" style="align-self:center">‹ Retour à la connexion</button>
+  </form>`;
   if (S.signup) return `<form class="login" data-form="signup">
     <div class="logo">CFA<i>⇄</i>DH</div>
     <div><h1>Créer un compte</h1><p class="mut" style="margin:6px 0 0">Quelques secondes pour commencer à suivre ton change.</p></div>
@@ -280,7 +291,18 @@ function viewLogin() {
     <label class="f">Mot de passe<input class="inp" type="password" name="password" autocomplete="current-password" required></label>
     ${S.authMsg ? '<div class="warn">' + S.authMsg + '</div>' : ''}
     <button class="primary" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Connexion…' : 'Se connecter'}</button>
+    <button class="link" type="button" data-act="toForgot" style="align-self:center">Mot de passe oublié ?</button>
     <button class="link" type="button" data-act="toSignup" style="align-self:center">Pas encore de compte ? Créer un compte</button>
+  </form>`;
+}
+
+function viewNewPassword() {
+  return `<form class="login" data-form="newpw">
+    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div><h1>Nouveau mot de passe</h1><p class="mut" style="margin:6px 0 0">Choisis ton nouveau mot de passe${S.user && S.user.email ? ' pour ' + esc(S.user.email) : ''}.</p></div>
+    <label class="f">Nouveau mot de passe (6 caractères minimum)<input class="inp" type="password" name="password" autocomplete="new-password" minlength="6" required></label>
+    <label class="f">Confirme le mot de passe<input class="inp" type="password" name="password2" autocomplete="new-password" minlength="6" required></label>
+    <button class="primary" type="submit">Enregistrer le mot de passe</button>
   </form>`;
 }
 
@@ -477,7 +499,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v16</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v17</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -651,8 +673,9 @@ document.addEventListener('click', async e => {
     case 'edit': { const o = S.ops.find(x => x.id === t.dataset.id); if (o) { S.form = newForm(o.kind, o); render(); window.scrollTo(0, 0); } break; }
     case 'kind': if (S.form.kind !== k) { const keep = { client: S.form.client, date: S.form.date, fcfa: S.form.fcfa }; S.form = { ...newForm(k), ...keep }; render(); } break;
     case 'close': S.form = null; render(); break;
-    case 'toSignup': S.signup = true; S.authMsg = ''; render(); break;
-    case 'toLogin': S.signup = false; S.authMsg = ''; render(); break;
+    case 'toSignup': S.signup = true; S.forgot = false; S.authMsg = ''; render(); break;
+    case 'toForgot': S.forgot = true; S.signup = false; S.authMsg = ''; render(); break;
+    case 'toLogin': S.signup = false; S.forgot = false; S.authMsg = ''; render(); break;
     case 'csv': exportCSV(); break;
     case 'csvBilan': exportBilan(); break;
     case 'delete': {
@@ -694,6 +717,33 @@ document.addEventListener('submit', async e => {
     if (error) return authMsg(form, /invalid login/i.test(error.message) ? 'Email ou mot de passe incorrect.' : 'Connexion impossible : ' + esc(error.message));
     S.user = data.user; await loadAll(); render(); return;
   }
+  if (kind === 'forgot') {
+    const email = String(new FormData(form).get('email') || '').trim();
+    const done = authBusy(form, 'Envoi…');
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    done();
+    if (error) {
+      const m = error.message || '';
+      return authMsg(form, /not authori[sz]ed/i.test(m) ? 'Supabase ne peut pas envoyer d’email à cette adresse pour l’instant (service d’envoi limité). Demande à David de changer ton mot de passe.'
+        : /rate limit|too many|seconds/i.test(m) ? 'Trop de demandes. Réessaie dans un moment (environ une heure).'
+        : 'Envoi impossible : ' + esc(m));
+    }
+    S.forgot = false; S.authMsg = 'Si un compte existe pour <b>' + esc(email) + '</b>, un email avec un lien vient d’être envoyé. Ouvre-le sur ce téléphone pour choisir un nouveau mot de passe (pense aux courriers indésirables).';
+    render(); return;
+  }
+  if (kind === 'newpw') {
+    const fd = new FormData(form), pw = String(fd.get('password') || '');
+    if (pw !== fd.get('password2')) return authMsg(form, 'Les deux mots de passe ne sont pas identiques.');
+    const done = authBusy(form, 'Enregistrement…');
+    const { data, error } = await sb.auth.updateUser({ password: pw });
+    done();
+    if (error) return authMsg(form, /expired|invalid|session/i.test(error.message || '') ? 'Le lien a expiré. Refais une demande « Mot de passe oublié ».' : 'Erreur : ' + esc(error.message));
+    S.recovery = false; history.replaceState(null, '', location.pathname);
+    if (data && data.user) S.user = data.user;
+    if (S.user) { await loadAll(); render(); toast('Mot de passe changé'); }
+    else { S.authMsg = 'Mot de passe changé. Connecte-toi avec le nouveau.'; render(); }
+    return;
+  }
   if (kind === 'signup') {
     const fd = new FormData(form);
     const first = String(fd.get('first_name') || '').trim(), email = String(fd.get('email') || '').trim(), pw = String(fd.get('password') || '');
@@ -723,11 +773,16 @@ document.addEventListener('submit', async e => {
 
 /* ---------- démarrage ---------- */
 (async function start() {
+  sb.auth.onAuthStateChange((ev, session) => {
+    if (ev === 'PASSWORD_RECOVERY') { S.recovery = true; if (session) S.user = session.user; render(); return; }
+    if (ev === 'SIGNED_OUT') { S.user = null; S.loaded = false; render(); } else if (session) S.user = session.user;
+  });
+  if (FROM_RECOVERY) S.recovery = true;
   render();
   const { data } = await sb.auth.getSession();
   if (data.session) { S.user = data.session.user; await loadAll(); }
+  if (LINK_ERROR && !data.session) { S.recovery = false; S.authMsg = 'Le lien a expiré ou a déjà servi. Refais une demande « Mot de passe oublié ».'; history.replaceState(null, '', location.pathname); }
   render();
-  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT') { S.user = null; S.loaded = false; render(); } else if (session) S.user = session.user; });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
