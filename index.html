@@ -386,6 +386,20 @@ function viewOps() {
   <button class="ghost" data-act="csv">Exporter toutes les opérations (CSV)</button>`;
 }
 
+function cashCard(st) { // caisse depuis le début : DH achetés − DH vendus − bénéfice
+  const all = totals(S.ops);
+  const net = rnd(st.dh) - all.benefit;
+  return `<div class="card" style="gap:8px">
+    <div class="between" style="align-items:baseline"><h2 style="font-size:15px">Ma caisse</h2><span class="small mut">depuis le début</span></div>
+    <div class="line" style="font-size:13px"><span>DH achetés</span><span class="tA">${dh(all.aDh)}</span></div>
+    <div class="line" style="font-size:13px"><span>DH vendus (total envoyé)</span><span class="tV">−${dh(all.vDh)}</span></div>
+    <div class="line" style="font-size:13px"><span>Bénéfice</span><span class="tV">${all.benefit < 0 ? '+' : '−'}${dh(Math.abs(all.benefit))}</span></div>
+    <div class="sep"></div>
+    <div class="between" style="align-items:baseline"><b style="font-size:15px">DH en caisse</b><b style="font-size:22px;color:var(--blue);white-space:nowrap">${net < 0 ? '−' : ''}${dh(Math.abs(net))}</b></div>
+    ${net < -0.5 ? '<p class="small tV" style="margin:0">Résultat négatif : il manque peut-être un achat.</p>' : ''}
+    ${st.avg ? `<div class="line" style="font-size:13px"><span>Taux d’achat moyen en caisse</span><span>${rateTxt(st.avg)}</span></div>` : ''}
+  </div>`;
+}
 function feeLabel(list) { // « (4,69 %) » si toutes les ventes ont le même taux de frais
   const f = [...new Set(list.filter(o => o.kind === 'vente').map(o => +o.fee_pct))];
   return f.length === 1 ? ' (' + fmt(f[0], 3) + ' %)' : '';
@@ -426,11 +440,9 @@ function viewBilan() {
       ${t.extra ? `<div class="line" style="font-size:13px"><span>Frais supplémentaires</span><span class="tV">−${dh(t.extra)}</span></div>` : ''}
       <div class="sep"></div>
       <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
-      <div class="line" style="font-size:13px"><span>DH en caisse aujourd’hui</span><span>${dh(st.dh)}</span></div>
-      ${st.dh < -0.5 ? '<p class="small tV" style="margin:0">Tu as vendu plus de DH que tu n’en as acheté : il manque peut-être un achat.</p>' : ''}
-      ${st.avg ? `<div class="line" style="font-size:13px"><span>Taux d’achat moyen en caisse</span><span>${rateTxt(st.avg)}</span></div>` : ''}
     </div>
   </div>
+  ${cashCard(st)}
   <div class="hero" style="padding:14px 16px;gap:8px;border-radius:16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
     <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;opacity:.85">Dîme ${fmt(S.set.tithe_pct)} %</span><b style="font-size:16px">${dh(t.tithe)}</b></div>
     <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;opacity:.85">Épargne ${fmt(S.set.saving_pct)} %</span><b style="font-size:16px">${dh(t.saving)}</b></div>
@@ -456,7 +468,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v12</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v13</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
