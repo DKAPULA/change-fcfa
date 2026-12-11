@@ -397,7 +397,16 @@ function cashCard(st) { // caisse depuis le début : DH achetés − DH vendus �
     <div class="sep"></div>
     <div class="between" style="align-items:baseline"><b style="font-size:15px">DH en caisse</b><b style="font-size:22px;color:var(--blue);white-space:nowrap">${net < 0 ? '−' : ''}${dh(Math.abs(net))}</b></div>
     ${net < -0.5 ? '<p class="small tV" style="margin:0">Résultat négatif : il manque peut-être un achat.</p>' : ''}
-    ${st.avg ? `<div class="line" style="font-size:13px"><span>Taux d’achat moyen en caisse</span><span>${rateTxt(st.avg)}</span></div>` : ''}
+    ${net > 0 && S.set.rate > 0 ? (() => {
+      const k = S.set.rate * (1 - S.set.fee_pct / 100);      // DH envoyés pour 1 FCFA reçu
+      const f = net / k;                                     // FCFA à recevoir pour vendre la caisse
+      return `<div class="calc" style="padding:12px 14px;gap:6px">
+        <span class="t">Si je vends la caisse</span>
+        <div class="line" style="font-size:13px"><span>FCFA à recevoir</span><span>≈ ${fc(f)}</span></div>
+        <div class="line" style="font-size:13px"><span>Frais de vente (${fmt(S.set.fee_pct, 3)} %)</span><span>+${dh(f * S.set.fee_pct / 100 * S.set.rate)}</span></div>
+        <span class="small mut">Au taux ${rateTxt(S.set.rate)} : ${fmt(net, 0)} ÷ (${rateTxt(S.set.rate)} × ${fmt(1 - S.set.fee_pct / 100, 4)})</span>
+      </div>`;
+    })() : ''}
   </div>`;
 }
 function feeLabel(list) { // « (4,69 %) » si toutes les ventes ont le même taux de frais
@@ -468,7 +477,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v13</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v16</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -524,7 +533,6 @@ function viewForm() {
         <div class="between" style="align-items:baseline"><b style="font-size:14px">Total envoyé</b><b id="cTotal" style="font-size:22px" class="tV">—</b></div>
       </div>
       <div class="calc g"><span class="t">Bénéfice de la vente</span>
-        <div class="line"><span>Taux d’achat moyen en caisse</span><span id="cBuyRate">—</span></div>
         <div class="line"><span>Écart sur l’achat</span><span id="cGapV">—</span></div>
         <span class="small mut" id="cGapF" style="margin-top:-6px"></span>
         <div class="line"><span>Frais de vente (${fmt(F.fee_pct, 3)} %)</span><span id="cFeeV">—</span></div>
@@ -568,7 +576,6 @@ function refreshCalc() {
     const st = runStock(S.ops.filter(o => o.id !== F.id), o => o.date > F.date);
     const ra = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : (st.last || st.global);
     const fc0 = num(F.fcfa);
-    setText('cBuyRate', ra ? rateTxt(ra) : 'inconnu');
     const gapV = c.ok && ra ? rnd(fc0 * (ra - num(F.rate))) : (c.ok ? 0 : NaN);
     setText('cGapV', isNaN(gapV) ? '—' : (gapV < 0 ? '−' : '+') + dh(Math.abs(gapV)));
     setText('cGapF', c.ok && ra ? fmt(fc0, 0) + ' × (' + rateTxt(ra) + ' − ' + rateTxt(num(F.rate)) + ')' : '');
