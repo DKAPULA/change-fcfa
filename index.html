@@ -3,43 +3,78 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2A47C2">
+<meta name="theme-color" content="#12101B">
+<script>
+/* Apparence : « auto » (comme le téléphone), « light » ou « dark », gardée sur cet appareil */
+(function () {
+  var pref = 'auto'; try { pref = localStorage.getItem('pacca-theme') || 'auto'; } catch (e) {}
+  var mq = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  function apply() {
+    var t = pref === 'auto' ? (mq && mq.matches ? 'light' : 'dark') : pref;
+    document.documentElement.setAttribute('data-theme', t);
+    var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', t === 'light' ? '#F4F6FB' : '#12101B');
+  }
+  window.setThemePref = function (p) { pref = p; try { localStorage.setItem('pacca-theme', p); } catch (e) {} apply(); };
+  window.getThemePref = function () { return pref; };
+  if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (pref === 'auto') apply(); });
+  apply();
+})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Change">
-<title>Change FCFA ↔ DH</title>
+<meta name="apple-mobile-web-app-title" content="Pacca Exchange">
+<title>Pacca Exchange</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.99.3/dist/umd/supabase.min.js"></script>
 <style>
-:root{--blue:#2A47C2;--blue-d:#1C3290;--gold:#E3B54A;--bg:#F4F6FB;--ink:#141A33;--mut:#55607F;--line:#D5DAEA;--soft:#E2E6F2;--green:#1E6B3A;--green-bg:#E3F3E8;--orange:#A3470F;--orange-bg:#FCEBDD;--card:#fff}
+:root{
+/* Charte Pacca Exchange : fond nuit, dégradé vert menthe → cyan → bleu électrique */
+--bg:#12101B;--card:#1C1B2A;--card2:#24233A;--soft:#2A2940;--line:#34334B;--ink:#E7EDF1;--mut:#9DA6BC;
+--blue:#2733FB;--blue-d:#1C24C8;--cyan:#01C9FD;--mint:#98FFC5;--gold:#17FE7A;
+--green:#3DF08F;--green-bg:rgba(23,254,122,.13);--orange:#FFB062;--orange-bg:rgba(255,176,98,.14);
+--hero:linear-gradient(135deg,#2733FB 0%,#1E4FE6 100%);--brand:linear-gradient(90deg,#98FFC5,#17FE7A 35%,#01C9FD 70%,#2733FB);
+--nav:#17151F;--nil:#6F7790;--tag:#BFD6F2;--danger:#FF8A80;--zebra:rgba(255,255,255,.03);--shadow:0 1px 3px rgba(0,0,0,.35);
+--calc-bg:rgba(1,201,253,.07);--calc-bd:rgba(1,201,253,.35);--calc-t:#01C9FD;
+--good-bg:rgba(23,254,122,.07);--good-bd:rgba(23,254,122,.35);--good-t:#3DF08F;
+--warn-bg:rgba(255,120,100,.12);--warn-bd:rgba(255,120,100,.3);--warn-t:#FFB4A6;color-scheme:dark}
+html[data-theme="light"] .seg button.on{background:#fff}
+html[data-theme="light"]{
+--bg:#F4F6FB;--card:#FFFFFF;--card2:#F7F8FC;--soft:#E6E9F2;--line:#D5DAEA;--ink:#12101B;--mut:#55607F;
+--cyan:#1A3BE0;--green:#12814A;--green-bg:#E3F5EA;--orange:#B5530F;--orange-bg:#FCEBDD;
+--nav:#FFFFFF;--nil:#8A93AD;--tag:#3A4A6B;--danger:#B3261E;--zebra:#F7F8FC;--shadow:0 1px 3px rgba(20,26,51,.12);
+--calc-bg:#EAF6FF;--calc-bd:#B8E2FB;--calc-t:#0A6A9C;
+--good-bg:#EAF9F0;--good-bd:#B9E7CB;--good-t:#12814A;
+--warn-bg:#FDECEA;--warn-bd:#F4C7C1;--warn-t:#8C1D18;color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 #app{max-width:520px;margin:0 auto;min-height:100vh;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 96px)}
 #app.noNav{padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
-h1{margin:0;font-size:22px;font-weight:700}
-h2{margin:0;font-size:16px;font-weight:700}
+h1{margin:0;font-size:22px;font-weight:600;font-family:Lexend,system-ui,sans-serif;letter-spacing:.2px}
+h2{margin:0;font-size:16px;font-weight:600;font-family:Lexend,system-ui,sans-serif}
 .row{display:flex;align-items:center;gap:10px}
 .between{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .col{display:flex;flex-direction:column;gap:14px}
 .mut{color:var(--mut)}
 .small{font-size:12px}
-.pill{height:36px;padding:0 6px;border-radius:18px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px;display:flex;align-items:center;gap:2px}
-.pill button{border:0;background:none;width:30px;height:34px;font-size:18px;color:var(--blue)}
-.hero{background:var(--blue);border-radius:20px;padding:20px;color:#fff;display:flex;flex-direction:column;gap:14px}
+.pill{height:36px;padding:0 6px;white-space:nowrap;flex:none;border-radius:18px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:13px;display:flex;align-items:center;gap:2px}
+.pill button{border:0;background:none;width:30px;height:34px;font-size:18px;color:var(--cyan)}
+.hero{background:var(--hero);border-radius:20px;padding:20px;color:#fff;display:flex;flex-direction:column;gap:14px}
 .hero .big{font-size:32px;font-weight:700;letter-spacing:-.5px}
-.hero .bar{height:2px;width:48px;background:var(--gold);border-radius:1px}
+.hero .bar{height:3px;width:56px;background:var(--brand);border-radius:2px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .glass{background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .glass b{font-size:17px}
-.bigbtn{height:52px;border-radius:14px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px}
+.bigbtn{height:52px;border-radius:14px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px}
 .card{background:var(--card);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
-.op{background:#fff;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;border:0;width:100%;text-align:left}
+.op{background:var(--card);color:var(--ink);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;border:0;width:100%;text-align:left}
 .badge{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
 .A{background:var(--green-bg);color:var(--green)}.V{background:var(--orange-bg);color:var(--orange)}
 .tA{color:var(--green)}.tV{color:var(--orange)}
@@ -48,39 +83,39 @@ h2{margin:0;font-size:16px;font-weight:700}
 .op .end{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .seg{background:var(--soft);border-radius:14px;padding:4px;display:grid;gap:4px}
 .seg button{height:40px;border:0;border-radius:10px;background:none;font-weight:600;font-size:15px;color:var(--mut)}
-.seg button.on{background:#fff;box-shadow:0 1px 3px rgba(20,26,51,.12);font-weight:700}
+.seg button.on{background:var(--card2);color:var(--ink);box-shadow:var(--shadow);font-weight:700}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:var(--mut)}
-.inp{height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 12px;font-size:16px;font-weight:500;color:var(--ink);width:100%}
-.money{display:flex;align-items:center;height:54px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 14px;gap:8px}
-.money:focus-within,.inp:focus{border:2px solid var(--blue);outline:0}
+.inp{height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;font-weight:500;color:var(--ink);width:100%}
+.money{display:flex;align-items:center;height:54px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;gap:8px}
+.money:focus-within,.inp:focus{border:2px solid var(--cyan);outline:0}
 .money input{flex:1;min-width:0;border:0;outline:0;font-size:22px;font-weight:700;background:transparent}
 .money.sm{height:46px}.money.sm input{font-size:17px}
 .money span{font-size:13px;font-weight:600;color:var(--mut)}
-.calc{background:#FFF8E8;border:1px solid #EFD9A3;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
-.calc .t{font-size:12px;font-weight:700;color:#7A5A10;letter-spacing:.4px;text-transform:uppercase}
-.calc.g{background:#EEF6F0;border-color:#BFE0C9}.calc.g .t{color:var(--green)}
+.calc{background:var(--calc-bg);border:1px solid var(--calc-bd);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.calc .t{font-size:12px;font-weight:700;color:var(--calc-t);letter-spacing:.4px;text-transform:uppercase}
+.calc.g{background:var(--good-bg);border-color:var(--good-bd)}.calc.g .t{color:var(--good-t)}
 .line{display:flex;justify-content:space-between;gap:10px;font-size:14px}
 .line span:first-child{color:var(--mut)}.line span:last-child{font-weight:600;text-align:right;white-space:nowrap}
 .sep{height:1px;background:var(--soft)}
-.calc .sep{background:#EFD9A3}.calc.g .sep{background:#BFE0C9}
+.calc .sep{background:var(--calc-bd)}.calc.g .sep{background:var(--good-bd)}
 .primary{height:54px;border-radius:16px;border:0;background:var(--blue);color:#fff;font-weight:700;font-size:16px;width:100%}
 .primary:disabled{opacity:.5}
-.ghost{height:48px;border-radius:14px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px;width:100%}
-.danger{color:#B3261E}
-.link{border:0;background:none;color:var(--blue);font-weight:600;font-size:15px;min-height:44px;padding:0}
-.search{display:flex;align-items:center;gap:8px;height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 12px;color:var(--mut)}
-.search:focus-within{border:2px solid var(--blue)}
+.ghost{height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:15px;width:100%}
+.danger{color:var(--danger)}
+.link{border:0;background:none;color:var(--cyan);font-weight:600;font-size:15px;min-height:44px;padding:0}
+.search{display:flex;align-items:center;gap:8px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;color:var(--mut)}
+.search:focus-within{border:2px solid var(--cyan)}
 .search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
 .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;color:var(--ink);-webkit-appearance:none}
 .search button{border:0;background:var(--soft);color:var(--mut);width:28px;height:28px;border-radius:14px;font-size:18px;line-height:1}
 table.recap{width:100%;border-collapse:collapse;font-size:13px}
-.recap th{background:#EEF1F8;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.4px;font-weight:700;text-align:left;padding:8px 6px}
+.recap th{background:var(--soft);color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.4px;font-weight:700;text-align:left;padding:8px 6px}
 .recap th:first-child,.recap td:first-child{padding-left:12px}.recap th:last-child,.recap td:last-child{padding-right:12px}
-.recap td{padding:9px 6px;border-top:1px solid #E8EBF3;vertical-align:top}
-.recap tbody tr:nth-child(even){background:#F7F8FC}
+.recap td{padding:9px 6px;border-top:1px solid var(--line);vertical-align:top}
+.recap tbody tr:nth-child(even){background:var(--zebra)}
 .recap tbody tr{cursor:pointer}
 .recap .num{text-align:right;white-space:nowrap;font-weight:600}
-.recap .nil{color:#8A93AD;font-weight:400}
+.recap .nil{color:var(--nil);font-weight:400}
 .recap .d{color:var(--mut);white-space:nowrap}
 .recap .n{font-weight:600;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recap .sub{font-size:10px;font-weight:500;color:var(--mut);margin-top:2px}
@@ -88,15 +123,19 @@ table.recap{width:100%;border-collapse:collapse;font-size:13px}
 .recap tfoot td{background:var(--blue);color:#fff;font-weight:700;border:0;padding-top:11px;padding-bottom:11px}
 .recap tfoot .sub{color:#fff;opacity:.85}
 .empty{text-align:center;padding:28px 10px;color:var(--mut);font-size:14px}
-nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #E2E6F2;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--nav);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav .in{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);height:62px}
 nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--mut)}
-nav button.on{color:var(--blue);font-weight:600}
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+nav button.on{color:var(--cyan);font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--ink);color:#12101B;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 #toast.show{opacity:1}
-.warn{background:#FDECEA;color:#8C1D18;border-radius:14px;padding:14px;font-size:14px;line-height:1.4}
+.warn{background:var(--warn-bg);color:var(--warn-t);border:1px solid var(--warn-bd);border-radius:14px;padding:14px;font-size:14px;line-height:1.4}
 .login{min-height:80vh;display:flex;flex-direction:column;justify-content:center;gap:16px}
-.logo{width:72px;height:72px;border-radius:18px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-direction:column;line-height:1.05}
+.brand{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;margin-bottom:6px}
+.brand img{width:128px;height:auto}
+.brand .name{font-family:Lexend,system-ui,sans-serif;font-weight:400;font-size:30px;line-height:1.1;letter-spacing:1px;color:var(--ink)}
+.brand .tag{font-family:Lexend,system-ui,sans-serif;font-size:14px;color:var(--tag)}
+.mark{width:30px;height:auto;display:block}
 .logo i{font-style:normal;color:var(--gold);font-size:13px}
 </style>
 </head>
@@ -266,7 +305,7 @@ function authMsg(form, html) {
 }
 function viewLogin() {
   if (S.forgot) return `<form class="login" data-form="forgot">
-    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div class="brand"><img src="logo-mark.png" alt="" width="128" height="94"><div class="name">PACCA<br>EXCHANGE</div><div class="tag">votre satisfaction notre priorité</div></div>
     <div><h1>Mot de passe oublié</h1><p class="mut" style="margin:6px 0 0">Indique ton email : tu recevras un lien pour choisir un nouveau mot de passe.</p></div>
     <label class="f">Email<input class="inp" type="email" name="email" autocomplete="username" required></label>
     ${S.authMsg ? '<div class="warn">' + S.authMsg + '</div>' : ''}
@@ -274,7 +313,7 @@ function viewLogin() {
     <button class="link" type="button" data-act="toLogin" style="align-self:center">‹ Retour à la connexion</button>
   </form>`;
   if (S.signup) return `<form class="login" data-form="signup">
-    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div class="brand"><img src="logo-mark.png" alt="" width="128" height="94"><div class="name">PACCA<br>EXCHANGE</div><div class="tag">votre satisfaction notre priorité</div></div>
     <div><h1>Créer un compte</h1><p class="mut" style="margin:6px 0 0">Quelques secondes pour commencer à suivre ton change.</p></div>
     <label class="f">Prénom<input class="inp" name="first_name" autocomplete="given-name" required></label>
     <label class="f">Email<input class="inp" type="email" name="email" autocomplete="username" required></label>
@@ -285,7 +324,7 @@ function viewLogin() {
     <button class="link" type="button" data-act="toLogin" style="align-self:center">J’ai déjà un compte · Se connecter</button>
   </form>`;
   return `<form class="login" data-form="login">
-    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div class="brand"><img src="logo-mark.png" alt="" width="128" height="94"><div class="name">PACCA<br>EXCHANGE</div><div class="tag">votre satisfaction notre priorité</div></div>
     <div><h1>Bienvenue</h1><p class="mut" style="margin:6px 0 0">Connecte-toi pour suivre ton change FCFA ↔ DH.</p></div>
     <label class="f">Email<input class="inp" type="email" name="email" autocomplete="username" required></label>
     <label class="f">Mot de passe<input class="inp" type="password" name="password" autocomplete="current-password" required></label>
@@ -298,7 +337,7 @@ function viewLogin() {
 
 function viewNewPassword() {
   return `<form class="login" data-form="newpw">
-    <div class="logo">CFA<i>⇄</i>DH</div>
+    <div class="brand"><img src="logo-mark.png" alt="" width="128" height="94"><div class="name">PACCA<br>EXCHANGE</div><div class="tag">votre satisfaction notre priorité</div></div>
     <div><h1>Nouveau mot de passe</h1><p class="mut" style="margin:6px 0 0">Choisis ton nouveau mot de passe${S.user && S.user.email ? ' pour ' + esc(S.user.email) : ''}.</p></div>
     <label class="f">Nouveau mot de passe (6 caractères minimum)<input class="inp" type="password" name="password" autocomplete="new-password" minlength="6" required></label>
     <label class="f">Confirme le mot de passe<input class="inp" type="password" name="password2" autocomplete="new-password" minlength="6" required></label>
@@ -329,7 +368,7 @@ function viewHome() {
   const h = new Date().getHours();
   return `
   <div class="between">
-    <div style="display:flex;flex-direction:column;gap:2px"><span class="small mut" style="font-size:13px">${h < 18 ? 'Bonjour' : 'Bonsoir'}${name ? ', ' + esc(name) : ''}</span><h1>Mon change</h1></div>
+    <div style="display:flex;flex-direction:column;gap:2px"><span class="small mut" style="font-size:13px">${h < 18 ? 'Bonjour' : 'Bonsoir'}${name ? ', ' + esc(name) : ''}</span><div class="row" style="gap:8px"><img class="mark" src="logo-mark.png" alt="" width="26" height="19"><h1 style="font-size:19px;white-space:nowrap">Pacca Exchange</h1></div></div>
     ${monthPill()}
   </div>
   <div class="hero">
@@ -417,7 +456,7 @@ function cashCard(st) { // caisse depuis le début : DH achetés − DH vendus �
     <div class="line" style="font-size:13px"><span>DH vendus (total envoyé)</span><span class="tV">−${dh(all.vDh)}</span></div>
     <div class="line" style="font-size:13px"><span>Bénéfice</span><span class="tV">${all.benefit < 0 ? '+' : '−'}${dh(Math.abs(all.benefit))}</span></div>
     <div class="sep"></div>
-    <div class="between" style="align-items:baseline"><b style="font-size:15px">DH en caisse</b><b style="font-size:22px;color:var(--blue);white-space:nowrap">${net < 0 ? '−' : ''}${dh(Math.abs(net))}</b></div>
+    <div class="between" style="align-items:baseline"><b style="font-size:15px">DH en caisse</b><b style="font-size:22px;color:var(--cyan);white-space:nowrap">${net < 0 ? '−' : ''}${dh(Math.abs(net))}</b></div>
     ${net < -0.5 ? '<p class="small tV" style="margin:0">Résultat négatif : il manque peut-être un achat.</p>' : ''}
     ${net > 0 && S.set.rate > 0 ? (() => {
       const k = S.set.rate * (1 - S.set.fee_pct / 100);      // DH envoyés pour 1 FCFA reçu
@@ -465,12 +504,12 @@ function viewBilan() {
       <tbody>${tr}</tbody>
       <tfoot><tr><td colspan="2">Total</td><td class="num">${fmt(rnd(t.aDh), 0)}<div class="sub">${fmt(t.aF, 0)} F</div></td><td class="num">${fmt(rnd(t.vDh), 0)}<div class="sub">${fmt(t.vF, 0)} F</div></td></tr></tfoot>
     </table>` : '<div class="empty">Aucune opération sur cette période.</div>'}
-    <div class="col" style="padding:12px 14px 14px;gap:8px;border-top:1px solid #E8EBF3">
+    <div class="col" style="padding:12px 14px 14px;gap:8px;border-top:1px solid var(--line)">
       <div class="line" style="font-size:13px"><span>Écart sur l’achat</span><span>${sign(rnd(t.gap))}</span></div>
       <div class="line" style="font-size:13px"><span>Frais de vente${feeLabel(rows)}</span><span>${sign(rnd(t.perc))}</span></div>
       ${t.extra ? `<div class="line" style="font-size:13px"><span>Frais supplémentaires</span><span class="tV">−${dh(t.extra)}</span></div>` : ''}
       <div class="sep"></div>
-      <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
+      <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice</b><b style="font-size:24px;color:var(--cyan);white-space:nowrap">${dh(t.benefit)}</b></div>
     </div>
   </div>
   ${cashCard(st)}
@@ -497,9 +536,16 @@ function viewSettings() {
     <p class="small mut" style="margin:0">Le taux et les frais s’appliquent aux nouvelles ventes. Les opérations déjà enregistrées gardent les leurs.</p>
     <button class="primary" type="submit">Enregistrer</button>
   </form>
+  <div class="card" style="gap:10px">
+    <h2 style="font-size:15px">Apparence</h2>
+    <div class="seg" style="grid-template-columns:repeat(3,1fr)">
+      ${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button type="button" class="${(window.getThemePref ? getThemePref() : 'auto') === k ? 'on' : ''}" data-act="theme" data-k="${k}" style="height:38px;font-size:14px">${l}</button>`).join('')}
+    </div>
+    <p class="small mut" style="margin:0">Auto suit le réglage clair / sombre du téléphone.</p>
+  </div>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v17</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v19</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -545,10 +591,10 @@ function viewForm() {
         <div class="line"><span>Équivalent</span><span id="cEq">—</span></div>
         <div class="line"><span>Frais</span><span>${fmt(F.fee_pct, 3)} %</span></div>
         <div class="sep"></div>
-        <div class="between" style="align-items:baseline"><b style="font-size:14px">Montant à percevoir</b><b id="cPerc" style="font-size:22px;color:var(--blue)">—</b></div>
+        <div class="between" style="align-items:baseline"><b style="font-size:14px">Montant à percevoir</b><b id="cPerc" style="font-size:22px;color:var(--cyan)">—</b></div>
         <span class="small mut" id="cFormula"></span>
       </div>
-      <div class="calc" style="background:#fff;border-color:var(--line)"><span class="t" style="color:var(--mut)">Total envoyé</span>
+      <div class="calc" style="background:var(--card2);border-color:var(--line)"><span class="t" style="color:var(--mut)">Total envoyé</span>
         <div class="line"><span>DH envoyés</span><span id="cSent">—</span></div>
         <div class="line"><span>Frais supplémentaires</span><span id="cExtra">0 DH</span></div>
         <div class="sep" style="background:var(--soft)"></div>
@@ -678,6 +724,7 @@ document.addEventListener('click', async e => {
     case 'toLogin': S.signup = false; S.forgot = false; S.authMsg = ''; render(); break;
     case 'csv': exportCSV(); break;
     case 'csvBilan': exportBilan(); break;
+    case 'theme': if (window.setThemePref) setThemePref(k); render(); break;
     case 'delete': {
       if (!confirm('Supprimer cette opération ?')) return;
       const id = S.form.id; const { error } = await sb.from('change_ops').delete().eq('id', id);
