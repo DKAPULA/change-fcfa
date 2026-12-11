@@ -149,22 +149,34 @@ function extraOf(o) { return o.kind === 'vente' ? (+o.extra_fee || 0) : 0; } // 
 function sentOf(o) { return (+o.dh || 0) + extraOf(o); } // vente : total envoyé = DH envoyés + frais supplémentaires
 /* Bénéfice réel : chaque vente est comparée au taux d'achat moyen des DH encore en caisse.
    Bénéfice d'une vente = FCFA reçus × taux d'achat moyen − total envoyé (frais supplémentaires compris). */
-function chrono(a, b) { return a.date.localeCompare(b.date) || String(a.created_at).localeCompare(String(b.created_at)); }
+function chrono(a, b) { // par date ; le même jour, les achats avant les ventes ; puis ordre de saisie
+  return a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === 'achat' ? -1 : 1) || String(a.created_at).localeCompare(String(b.created_at));
+}
+function achatDh(o) { const exact = o.fcfa * o.rate; return Math.abs(o.dh - exact) < 1 ? exact : +o.dh; } // DH reçus non arrondis si le montant saisi correspond au taux
 function runStock(ops, stopAt) { // parcourt les opérations dans l'ordre ; stopAt(o) arrête avant o
-  const st = { dh: 0, cost: 0, last: null, profit: {}, buyRate: {} };
+  const st = { dh: 0, cost: 0, last: null, profit: {}, gap: {}, buyRate: {}, global: null };
+  let gD = 0, gF = 0; // taux moyen de tous les achats (pour une vente sans achat avant elle)
+  for (const o of ops) if (o.kind === 'achat') { gD += achatDh(o); gF += +o.fcfa; }
+  const global = gF > 0 ? gD / gF : null; st.global = global;
   for (const o of ops.slice().sort(chrono)) {
     if (stopAt && stopAt(o)) break;
     if (o.kind === 'achat') {
-      const exact = o.fcfa * o.rate; // DH reçus non arrondis, si le montant saisi correspond au taux
-      st.dh += Math.abs(o.dh - exact) < 1 ? exact : +o.dh; st.cost += +o.fcfa;
-      st.last = st.cost > 0 ? st.dh / st.cost : st.last;
+      const d = achatDh(o), f = +o.fcfa;
+      if (st.dh < 0) { // caisse « à découvert » : l'achat couvre d'abord les DH déjà vendus
+        const left = st.dh + d;
+        st.cost = left > 0 ? f * left / d : 0; st.dh = left;
+      } else { st.dh += d; st.cost += f; }
+      st.last = f > 0 ? (st.dh > 0 && st.cost > 0 ? st.dh / st.cost : d / f) : st.last;
     } else {
-      const ra = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : st.last; // taux moyen en caisse (ou dernier connu)
+      const ra = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : (st.last || global); // taux moyen en caisse
       const sent = sentOf(o);
       st.buyRate[o.id] = ra;
-      st.profit[o.id] = (ra ? o.fcfa * ra : o.fcfa * o.rate) - sent; // sans achat connu : taux de vente
-      if (ra && st.dh > 0) { st.cost -= Math.min(st.cost, sent / ra); st.dh -= sent; }
-      if (st.dh <= 0.0001) { st.dh = 0; st.cost = 0; }
+      // Bénéfice = écart sur l'achat + frais de vente − frais supplémentaires (chaque part arrondie à l'unité)
+      st.gap[o.id] = ra ? rnd(o.fcfa * (ra - o.rate)) : 0;   // FCFA vendus × (taux d'achat − taux de vente)
+      st.profit[o.id] = st.gap[o.id] + perceive(o) - extraOf(o);
+      if (st.dh > 0) st.cost -= st.cost * Math.min(sent, st.dh) / st.dh;
+      st.dh -= sent; // la caisse = DH achetés − DH envoyés, toujours
+      if (st.dh <= 0) st.cost = 0;
     }
   }
   st.avg = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : st.last;
@@ -173,14 +185,14 @@ function runStock(ops, stopAt) { // parcourt les opérations dans l'ordre ; stop
 let _pf = { ops: null, st: null };
 function stock() { if (_pf.ops !== S.ops) _pf = { ops: S.ops, st: runStock(S.ops) }; return _pf.st; }
 function profitOf(o) { return o.kind === 'vente' ? (stock().profit[o.id] || 0) : 0; }
+function gapOf(o) { return o.kind === 'vente' ? (stock().gap[o.id] || 0) : 0; }
 function totals(list) {
-  const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0, extra: 0, benefit: 0 };
+  const t = { aDh: 0, aF: 0, aN: 0, vDh: 0, vF: 0, vN: 0, perc: 0, extra: 0, gap: 0, benefit: 0 };
   for (const o of list) {
     if (o.kind === 'achat') { t.aDh += +o.dh; t.aF += +o.fcfa; t.aN++; }
-    else { t.vDh += sentOf(o); t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); t.benefit += rnd(profitOf(o)); } // somme des bénéfices arrondis, comme dans le tableau
+    else { t.vDh += sentOf(o); t.vF += +o.fcfa; t.vN++; t.perc += perceive(o); t.extra += extraOf(o); t.gap += gapOf(o); t.benefit += rnd(profitOf(o)); } // somme des bénéfices arrondis, comme dans le tableau
   }
   t.solde = t.aDh - t.vDh; // DH achetés − DH envoyés sur la période
-  t.rateGain = t.benefit - t.perc + t.extra; // part du bénéfice venant du taux
   t.benefit = rnd(t.benefit);
   const base = Math.max(t.benefit, 0);
   t.tithe = rnd(base * S.set.tithe_pct / 100);
@@ -374,6 +386,10 @@ function viewOps() {
   <button class="ghost" data-act="csv">Exporter toutes les opérations (CSV)</button>`;
 }
 
+function feeLabel(list) { // « (4,69 %) » si toutes les ventes ont le même taux de frais
+  const f = [...new Set(list.filter(o => o.kind === 'vente').map(o => +o.fee_pct))];
+  return f.length === 1 ? ' (' + fmt(f[0], 3) + ' %)' : '';
+}
 function bilanRows() {
   const [a, b] = bilanRange();
   return S.ops.filter(o => inRange(o, a, b)).sort(chrono);
@@ -405,12 +421,13 @@ function viewBilan() {
       <tfoot><tr><td colspan="2">Total</td><td class="num">${fmt(rnd(t.aDh), 0)}<div class="sub">${fmt(t.aF, 0)} F</div></td><td class="num">${fmt(rnd(t.vDh), 0)}<div class="sub">${fmt(t.vF, 0)} F</div></td></tr></tfoot>
     </table>` : '<div class="empty">Aucune opération sur cette période.</div>'}
     <div class="col" style="padding:12px 14px 14px;gap:8px;border-top:1px solid #E8EBF3">
-      <div class="line" style="font-size:13px"><span>Frais de vente (commissions)</span><span>${sign(rnd(t.perc))}</span></div>
-      <div class="line" style="font-size:13px"><span>Gain sur le taux d’achat</span><span>${sign(rnd(t.rateGain))}</span></div>
+      <div class="line" style="font-size:13px"><span>Écart sur l’achat</span><span>${sign(rnd(t.gap))}</span></div>
+      <div class="line" style="font-size:13px"><span>Frais de vente${feeLabel(rows)}</span><span>${sign(rnd(t.perc))}</span></div>
       ${t.extra ? `<div class="line" style="font-size:13px"><span>Frais supplémentaires</span><span class="tV">−${dh(t.extra)}</span></div>` : ''}
       <div class="sep"></div>
       <div class="between" style="align-items:baseline"><b style="font-size:15px">Bénéfice</b><b style="font-size:24px;color:var(--blue);white-space:nowrap">${dh(t.benefit)}</b></div>
       <div class="line" style="font-size:13px"><span>DH en caisse aujourd’hui</span><span>${dh(st.dh)}</span></div>
+      ${st.dh < -0.5 ? '<p class="small tV" style="margin:0">Tu as vendu plus de DH que tu n’en as acheté : il manque peut-être un achat.</p>' : ''}
       ${st.avg ? `<div class="line" style="font-size:13px"><span>Taux d’achat moyen en caisse</span><span>${rateTxt(st.avg)}</span></div>` : ''}
     </div>
   </div>
@@ -439,7 +456,7 @@ function viewSettings() {
   </form>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v10</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Change FCFA ↔ DH · v12</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -496,7 +513,10 @@ function viewForm() {
       </div>
       <div class="calc g"><span class="t">Bénéfice de la vente</span>
         <div class="line"><span>Taux d’achat moyen en caisse</span><span id="cBuyRate">—</span></div>
-        <div class="line"><span>Valeur au taux d’achat</span><span id="cBuyVal">—</span></div>
+        <div class="line"><span>Écart sur l’achat</span><span id="cGapV">—</span></div>
+        <span class="small mut" id="cGapF" style="margin-top:-6px"></span>
+        <div class="line"><span>Frais de vente (${fmt(F.fee_pct, 3)} %)</span><span id="cFeeV">—</span></div>
+        <div class="line"><span>Frais supplémentaires</span><span id="cExtraV">0 DH</span></div>
         <div class="sep"></div>
         <div class="between" style="align-items:baseline"><b style="font-size:14px">Bénéfice</b><b id="cProfit" style="font-size:22px" class="tA">—</b></div>
         <span class="small mut" id="cProfitNote"></span>
@@ -534,15 +554,18 @@ function refreshCalc() {
     setText('cExtra', dh(c.extra));
     setText('cTotal', sent >= 0 ? dh(sent + c.extra) : '—');
     const st = runStock(S.ops.filter(o => o.id !== F.id), o => o.date > F.date);
-    const ra = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : st.last;
+    const ra = st.dh > 0 && st.cost > 0 ? st.dh / st.cost : (st.last || st.global);
     const fc0 = num(F.fcfa);
     setText('cBuyRate', ra ? rateTxt(ra) : 'inconnu');
-    const val = fc0 > 0 ? fc0 * (ra || num(F.rate)) : NaN;
-    setText('cBuyVal', val >= 0 ? fmt(fc0, 0) + ' × ' + rateTxt(ra || num(F.rate)) + ' = ' + dh(val) : '—');
-    const pr = val >= 0 && sent >= 0 ? val - sent - c.extra : NaN;
+    const gapV = c.ok && ra ? rnd(fc0 * (ra - num(F.rate))) : (c.ok ? 0 : NaN);
+    setText('cGapV', isNaN(gapV) ? '—' : (gapV < 0 ? '−' : '+') + dh(Math.abs(gapV)));
+    setText('cGapF', c.ok && ra ? fmt(fc0, 0) + ' × (' + rateTxt(ra) + ' − ' + rateTxt(num(F.rate)) + ')' : '');
+    setText('cFeeV', c.ok ? '+' + dh(c.perc) : '—');
+    setText('cExtraV', c.extra ? '−' + dh(c.extra) : '0 DH');
+    const pr = c.ok ? gapV + c.perc - c.extra : NaN;
     const pe = document.getElementById('cProfit');
     if (pe) { pe.textContent = isNaN(pr) ? '—' : (pr < 0 ? '−' : '+') + dh(Math.abs(pr)); pe.className = pr < 0 ? 'tV' : 'tA'; }
-    setText('cProfitNote', ra ? 'Valeur au taux d’achat − total envoyé' : 'Aucun achat enregistré avant cette date : le bénéfice ne compte que les frais de vente.');
+    setText('cProfitNote', ra ? 'Écart sur l’achat + frais de vente − frais supplémentaires' : 'Aucun achat enregistré : le bénéfice ne compte que les frais de vente.');
     setText('cPerc', c.ok ? dh(c.perc) : '—');
     setText('cFormula', (c.ok ? fmt(num(F.fcfa), 0) + ' FCFA' : 'FCFA') + ' × ' + fmt(F.fee_pct, 3) + ' % × ' + rateTxt(num(F.rate)));
     setText('dhHint', c.ok ? 'Suggéré : ' + dh(c.auto) + ' (équivalent − frais)' + (F.dhTouched ? ' · montant saisi à la main' : '') : '');

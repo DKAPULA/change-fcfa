@@ -1,5 +1,5 @@
 // Garde l'interface en cache pour un démarrage rapide. Les données passent toujours par le réseau.
-const VERSION = 'change-v10'; // À INCRÉMENTER à chaque mise à jour
+const VERSION = 'change-v12'; // À INCRÉMENTER à chaque mise à jour
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest',
   './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 
