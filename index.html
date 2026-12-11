@@ -28,8 +28,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=20">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=20">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png?v=20">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.99.3/dist/umd/supabase.min.js"></script>
 <style>
@@ -545,7 +546,7 @@ function viewSettings() {
   </div>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v19</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v20</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
