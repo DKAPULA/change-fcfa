@@ -568,7 +568,7 @@ function viewSettings() {
   </div>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v23</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v25</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -707,7 +707,7 @@ const ACCOUNTS = [
   { k: 'epargne_dh', l: 'Épargne DH', dev: 'DH' },
   { k: 'tontine_fcfa', l: 'Tontine FCFA', dev: 'FCFA' },
   { k: 'tontine_dh', l: 'Tontine DH', dev: 'DH' },
-  { k: 'prets', l: 'Prêts', dev: 'DH', sub: 'ce que tu as prêté' }
+  { k: 'prets', l: 'Prêts', dev: 'DH', sub: 'ce que tu as prêté, déduit des totaux' }
 ];
 const CATS = ['Transport', 'Nourriture', 'Famille', 'Loyer', 'Autre'];
 function acctOf(k) { return ACCOUNTS.find(a => a.k === k); }
@@ -718,15 +718,27 @@ function inDev(m, from, to) { return from === to ? m : to === 'DH' ? toDH(m, fro
 function money(m, dev) { return dev === 'DH' ? dh(m) : fc(rnd(m)); }
 /* Effet d'une ligne sur un compte : un mouvement ajoute ou retire, une dépense payée depuis le compte retire. */
 function effect(x) { return x.type === 'depense' ? -x.montant : x.sens * x.montant; }
-function balance(k) { // solde dans la devise du compte (Prêts : en DH)
-  const a = acctOf(k); let b = 0;
-  for (const x of S.mvts) if (x.compte === k) b += inDev(effect(x), x.devise, a.dev);
-  return b;
+function balance(k) { // { DH, FCFA } sans conversion. Épargne / Tontine : tout reste dans la devise du compte.
+  const a = acctOf(k), r = { DH: 0, FCFA: 0 };
+  for (const x of S.mvts) if (x.compte === k) {
+    if (k === 'prets') r[x.devise] += effect(x);
+    else r[a.dev] += inDev(effect(x), x.devise, a.dev); // seule exception : une dépense d'une autre devise payée depuis ce compte
+  }
+  return r;
 }
-function loansByPerson() { // Prêts : reste à récupérer par personne, en DH
+function signed(v, dev) { return (v < -0.5 ? '−' : '') + money(Math.abs(v), dev); }
+function balTxt(r, a) { // montant(s) d'un compte, chaque devise à part
+  if (a.k !== 'prets') return signed(r[a.dev], a.dev);
+  const parts = ['DH', 'FCFA'].filter(d => Math.abs(r[d]) >= 0.5).map(d => signed(r[d], d));
+  return parts.length ? parts.join(' · ') : '0 DH';
+}
+function loansByPerson() { // Prêts : reste à récupérer par personne, DH et FCFA séparés
   const m = new Map();
-  for (const x of S.mvts) if (x.compte === 'prets') { const p = (x.personne || '').trim() || 'Sans nom'; m.set(p, (m.get(p) || 0) + toDH(effect(x), x.devise)); }
-  return [...m].filter(([, v]) => Math.abs(v) >= 0.5).sort((p, q) => q[1] - p[1]);
+  for (const x of S.mvts) if (x.compte === 'prets') {
+    const p = (x.personne || '').trim() || 'Sans nom'; const r = m.get(p) || { DH: 0, FCFA: 0 };
+    r[x.devise] += effect(x); m.set(p, r);
+  }
+  return [...m].filter(([, r]) => Math.abs(r.DH) >= 0.5 || Math.abs(r.FCFA) >= 0.5).sort((p, q) => p[0].localeCompare(q[0], 'fr'));
 }
 function depTotals(list) { // dépenses en DH : sur le bénéfice / depuis un compte
   const t = { n: list.length, all: 0, fromProfit: 0, fromAcct: 0, cats: {} };
@@ -760,7 +772,7 @@ function mvtRow(x, a) {
   return `<button class="op" data-act="editM" data-id="${x.id}">
     <span class="badge ${v > 0 ? 'A' : dep ? 'D' : 'V'}">${v > 0 ? '+' : '−'}</span>
     <span class="mid"><b>${title}</b><span class="small mut">${sub}</span></span>
-    <span class="end"><b class="${v > 0 ? 'tA' : dep ? 'tD' : 'tV'}" style="font-size:14px">${v > 0 ? '+' : '−'}${money(Math.abs(x.montant), x.devise)}</b>${x.devise !== a.dev ? `<span class="mut" style="font-size:11px">≈ ${money(Math.abs(inDev(x.montant, x.devise, a.dev)), a.dev)}</span>` : ''}</span>
+    <span class="end"><b class="${v > 0 ? 'tA' : dep ? 'tD' : 'tV'}" style="font-size:14px">${v > 0 ? '+' : '−'}${money(Math.abs(x.montant), x.devise)}</b>${x.devise !== a.dev && a.k !== 'prets' ? `<span class="mut" style="font-size:11px">≈ ${money(Math.abs(inDev(x.montant, x.devise, a.dev)), a.dev)}</span>` : ''}</span>
   </button>`;
 }
 function missingMvts() {
@@ -770,10 +782,9 @@ function viewComptes() {
   if (S.acct) return viewAccount(acctOf(S.acct));
   let tDH = 0, tF = 0;
   const cards = ACCOUNTS.map(a => {
-    const b = balance(a.k); tDH += toDH(b, a.dev); tF += toF(b, a.dev);
-    const other = a.dev === 'DH' ? '≈ ' + fc(rnd(toF(b, 'DH'))) : '≈ ' + dh(toDH(b, 'FCFA'));
-    const hint = a.k === 'prets' ? (() => { const n = loansByPerson().filter(([, v]) => v > 0).length; return n ? n + ' personne' + (n > 1 ? 's' : '') : 'à récupérer'; })() : other;
-    return `<button class="acc" data-act="acct" data-k="${a.k}"><span class="small mut">${a.l}</span><b class="${b < -0.5 ? 'tV' : ''}">${b < -0.5 ? '−' : ''}${money(Math.abs(b), a.dev)}</b><span class="mut" style="font-size:11px">${hint}</span></button>`;
+    const r = balance(a.k), k = a.k === 'prets' ? -1 : 1; tDH += k * r.DH; tF += k * r.FCFA; // les prêts accordés sont déduits
+    const hint = a.k === 'prets' ? (() => { const n = loansByPerson().length; return (n ? n + ' personne' + (n > 1 ? 's' : '') + ' · ' : '') + 'déduit des totaux'; })() : a.dev === 'DH' ? 'en dirhams' : 'en francs CFA';
+    return `<button class="acc" data-act="acct" data-k="${a.k}"><span class="small mut">${a.l}</span><b style="white-space:normal">${balTxt(r, a)}</b><span class="mut" style="font-size:11px">${hint}</span></button>`;
   }).join('');
   return `
   <h1>Comptes</h1>
@@ -781,16 +792,16 @@ function viewComptes() {
   <div class="hero" style="gap:10px">
     <span style="font-size:13px;opacity:.85">Solde de tous les comptes</span>
     <div class="grid2">
-      <div class="glass"><span style="font-size:12px;opacity:.85">En DH</span><b style="font-size:20px">${tDH < 0 ? '−' : ''}${dh(Math.abs(tDH))}</b></div>
-      <div class="glass"><span style="font-size:12px;opacity:.85">En FCFA</span><b style="font-size:20px">${tF < 0 ? '−' : ''}${fc(rnd(Math.abs(tF)))}</b></div>
+      <div class="glass"><span style="font-size:12px;opacity:.85">Total DH</span><b style="font-size:20px">${signed(tDH, 'DH')}</b></div>
+      <div class="glass"><span style="font-size:12px;opacity:.85">Total FCFA</span><b style="font-size:20px">${signed(tF, 'FCFA')}</b></div>
     </div>
-    <span style="font-size:11px;opacity:.85">Conversion au taux ${rateTxt(S.set.rate)} (Réglages)</span>
+    <span style="font-size:11px;opacity:.85">Épargne + Tontine − Prêts, chaque devise à part (sans conversion)</span>
   </div>
   <div class="grid2">${cards}</div>
   <p class="small mut" style="margin:0">Touche un compte pour ajouter, retirer ou voir son historique.</p>`;
 }
 function viewAccount(a) {
-  const b = balance(a.k), loan = a.k === 'prets';
+  const r = balance(a.k), loan = a.k === 'prets';
   const list = S.mvts.filter(x => x.compte === a.k);
   const people = loan ? loansByPerson() : [];
   return `
@@ -798,14 +809,13 @@ function viewAccount(a) {
   ${S.mvtsMissing ? missingMvts() : ''}
   <div class="card" style="gap:6px">
     <span class="small mut">${a.l}${a.sub ? ' · ' + a.sub : ''}</span>
-    <b style="font-size:28px;color:var(--cyan)">${b < -0.5 ? '−' : ''}${money(Math.abs(b), a.dev)}</b>
-    <span class="small mut">≈ ${a.dev === 'DH' ? fc(rnd(toF(b, 'DH'))) : dh(toDH(b, 'FCFA'))}</span>
+    <b style="font-size:28px;color:var(--cyan)">${balTxt(r, a)}</b>
   </div>
   <div class="grid2">
     <button class="bigbtn tA" data-act="newM" data-k="1">${loan ? '+ Prêter' : '+ Ajouter'}</button>
     <button class="bigbtn tV" data-act="newM" data-k="-1">${loan ? '− Remboursement' : '− Retirer'}</button>
   </div>
-  ${loan && people.length ? `<div class="card" style="gap:8px"><h2 style="font-size:15px">Reste à récupérer</h2>${people.map(([p, v]) => `<div class="line" style="font-size:14px"><span>${esc(p)}</span><span class="${v < 0 ? 'tV' : ''}">${v < 0 ? '−' : ''}${dh(Math.abs(v))}</span></div>`).join('')}</div>` : ''}
+  ${loan && people.length ? `<div class="card" style="gap:8px"><h2 style="font-size:15px">Reste à récupérer</h2>${people.map(([p, r]) => `<div class="line" style="font-size:14px"><span>${esc(p)}</span><span>${balTxt(r, a)}</span></div>`).join('')}</div>` : ''}
   <h2>Historique</h2>
   <div class="col" style="gap:8px">${list.length ? list.map(x => mvtRow(x, a)).join('') : '<div class="empty">Aucun mouvement pour l’instant.</div>'}</div>`;
 }
