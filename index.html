@@ -568,7 +568,7 @@ function viewSettings() {
   </div>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v26</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v27</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -794,8 +794,8 @@ function viewComptes() {
   <div class="hero" style="gap:10px">
     <span style="font-size:13px;opacity:.85">Solde de tous les comptes</span>
     <div class="grid2">
-      <div class="glass"><span style="font-size:12px;opacity:.85">Total DH</span><b style="font-size:20px">${signed(tDH, 'DH')}</b></div>
-      <div class="glass"><span style="font-size:12px;opacity:.85">Total FCFA</span><b style="font-size:20px">${signed(tF, 'FCFA')}</b></div>
+      <div class="glass"><span style="font-size:12px;opacity:.85">Total DH</span><b style="font-size:20px">${signed(tDH, 'DH')}</b><span style="font-size:11px;opacity:.9">dont caisse externe<br><b style="font-size:13px">${signed(balance('caisse_ext_dh').DH, 'DH')}</b></span></div>
+      <div class="glass"><span style="font-size:12px;opacity:.85">Total FCFA</span><b style="font-size:20px">${signed(tF, 'FCFA')}</b><span style="font-size:11px;opacity:.9">dont caisse externe<br><b style="font-size:13px">${signed(balance('caisse_ext_fcfa').FCFA, 'FCFA')}</b></span></div>
     </div>
     <span style="font-size:11px;opacity:.85">Épargne + Tontine + Caisse externe − Prêts, chaque devise à part</span>
   </div>
