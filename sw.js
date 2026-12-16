@@ -1,5 +1,5 @@
 // Garde l'interface en cache pour un démarrage rapide. Les données passent toujours par le réseau.
-const VERSION = 'change-v21'; // À INCRÉMENTER à chaque mise à jour
+const VERSION = 'change-v23'; // À INCRÉMENTER à chaque mise à jour
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest',
   './pacca-180.png', './pacca-192.png', './pacca-512.png', './logo-mark.png', './favicon-32.png', './favicon-64.png'];
 
