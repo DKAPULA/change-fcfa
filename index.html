@@ -568,7 +568,7 @@ function viewSettings() {
   </div>
   <div class="card"><div class="line"><span>Connecté</span><span>${esc(S.user.email)}</span></div></div>
   <button class="ghost danger" data-act="logout">Se déconnecter</button>
-  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v25</p>`;
+  <p class="small mut" style="text-align:center;margin:0">Pacca Exchange · v26</p>`;
 }
 
 /* ---------- formulaire achat / vente ---------- */
@@ -707,6 +707,8 @@ const ACCOUNTS = [
   { k: 'epargne_dh', l: 'Épargne DH', dev: 'DH' },
   { k: 'tontine_fcfa', l: 'Tontine FCFA', dev: 'FCFA' },
   { k: 'tontine_dh', l: 'Tontine DH', dev: 'DH' },
+  { k: 'caisse_ext_fcfa', l: 'Caisse externe FCFA', dev: 'FCFA' },
+  { k: 'caisse_ext_dh', l: 'Caisse externe DH', dev: 'DH' },
   { k: 'prets', l: 'Prêts', dev: 'DH', sub: 'ce que tu as prêté, déduit des totaux' }
 ];
 const CATS = ['Transport', 'Nourriture', 'Famille', 'Loyer', 'Autre'];
@@ -776,7 +778,7 @@ function mvtRow(x, a) {
   </button>`;
 }
 function missingMvts() {
-  return '<div class="warn"><b>Comptes pas encore prêts.</b> Lance le script <b>change-v22-comptes.sql</b> dans Supabase › SQL Editor, puis rouvre l’appli.</div>';
+  return '<div class="warn"><b>Comptes pas encore prêts.</b> Lance le script <b>change-v26-caisse-externe.sql</b> dans Supabase › SQL Editor, puis rouvre l’appli.</div>';
 }
 function viewComptes() {
   if (S.acct) return viewAccount(acctOf(S.acct));
@@ -795,7 +797,7 @@ function viewComptes() {
       <div class="glass"><span style="font-size:12px;opacity:.85">Total DH</span><b style="font-size:20px">${signed(tDH, 'DH')}</b></div>
       <div class="glass"><span style="font-size:12px;opacity:.85">Total FCFA</span><b style="font-size:20px">${signed(tF, 'FCFA')}</b></div>
     </div>
-    <span style="font-size:11px;opacity:.85">Épargne + Tontine − Prêts, chaque devise à part (sans conversion)</span>
+    <span style="font-size:11px;opacity:.85">Épargne + Tontine + Caisse externe − Prêts, chaque devise à part</span>
   </div>
   <div class="grid2">${cards}</div>
   <p class="small mut" style="margin:0">Touche un compte pour ajouter, retirer ou voir son historique.</p>`;
@@ -887,7 +889,7 @@ function viewMForm() {
 }
 async function saveMForm() {
   const F = S.mform, m = num(F.montant), dep = F.type === 'depense';
-  if (S.mvtsMissing) return toast('Lance d’abord change-v22-comptes.sql dans Supabase.');
+  if (S.mvtsMissing) return toast('Lance d’abord change-v26-caisse-externe.sql dans Supabase.');
   if (!(m > 0)) return toast('Indique le montant.');
   if (!F.date) return toast('Indique la date.');
   if (dep && !F.note.trim()) return toast('Indique pourquoi (commentaire).');
